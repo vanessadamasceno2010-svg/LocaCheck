@@ -178,7 +178,7 @@ function BuyCreditsModal({ onClose }) {
           ×
         </button>
 
-        <h2>Comprar Créditos</h2>
+        <h2>Adquirir Créditos</h2>
 
         {!pixCode && (
           <p>

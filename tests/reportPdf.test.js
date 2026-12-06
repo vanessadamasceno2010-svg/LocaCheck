@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createReportPdf} from '../src/services/reportPdf.js';
+const asText=entries=>new TextDecoder().decode(createReportPdf(entries));
+test('PDF header, trailer, MIME bytes and accents',()=>{const pdf=asText([{text:'Informação: ação e vítima (teste)',heading:true}]);assert.ok(pdf.startsWith('%PDF-1.4'));assert.ok(pdf.endsWith('%%EOF\n'));assert.ok(pdf.includes('e7'));assert.ok(pdf.includes('WinAnsiEncoding'));});
+test('PDF xref pointers match actual offsets',()=>{const pdf=asText([{text:'Olá'}]);const offset=Number(pdf.match(/startxref\n(\d+)/)[1]);assert.equal(pdf.slice(offset,offset+4),'xref');const lines=pdf.slice(offset).split('\n');const total=Number(lines[1].split(' ')[1]);for(let n=1;n<total;n++){/* entry 0 on index 2 */ const actual=Number(lines[2+n].slice(0,10));assert.ok(pdf.slice(actual).startsWith(`${n} 0 obj`));}});
+test('large reports paginate',()=>{const pdf=asText(Array.from({length:180},(_,i)=>({text:'Linha demonstrativa '+i})));assert.ok(Number(pdf.match(/\/Count (\d+)/)[1])>1)});

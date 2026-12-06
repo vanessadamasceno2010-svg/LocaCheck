@@ -9,3 +9,12 @@ test('email',()=>assert.deepEqual(parse('EXEMPLO@EXAMPLE.COM'),[{type:'email',va
 test('CPF e telefone ambíguos exigem escolha',()=>assert.equal(parse('85999999999').length,2));
 test('CPF formatado inválido não vira telefone',()=>assert.deepEqual(parse('859.999.999-98'),[]));
 test('entrada inválida',()=>assert.deepEqual(parse('abc12345678909'),[]));
+
+import {manualSearchIntent,confirmedNumeric} from '../src/services/manualSearch.js';
+test('CPF mesmo formatado requer escolha explícita',()=>assert.equal(manualSearchIntent('123.456.789-09',cpf,email).kind,'numeric'));
+test('celular mesmo formatado requer escolha explícita',()=>assert.equal(manualSearchIntent('(85) 99999-9999',cpf,email).kind,'numeric'));
+test('email não requer escolha',()=>assert.deepEqual(manualSearchIntent('EXEMPLO@EXAMPLE.COM',cpf,email),{kind:'email',item:{type:'email',value:'exemplo@example.com'}}));
+test('número incompleto solicita tipo, mas não permite consulta',()=>{assert.equal(manualSearchIntent('999999999',cpf,email).kind,'numeric');assert.equal(confirmedNumeric('999999999','phone',cpf),null)});
+test('CPF explicitamente escolhido valida dígitos',()=>{assert.deepEqual(confirmedNumeric('123.456.789-09','cpf',cpf),{type:'cpf',value:'12345678909'});assert.equal(confirmedNumeric('12345678908','cpf',cpf),null)});
+test('celular exige DDD e 9 dígitos',()=>{assert.deepEqual(confirmedNumeric('+55 (85) 99999-9999','phone',cpf),{type:'phone',value:'85999999999'});assert.equal(confirmedNumeric('999999999','phone',cpf),null);assert.equal(confirmedNumeric('00999999999','phone',cpf),null);assert.equal(confirmedNumeric('8533334444','phone',cpf),null)});
+test('número ambíguo aceita apenas o tipo explicitamente selecionado',()=>{assert.equal(confirmedNumeric('85999999999','cpf',cpf).type,'cpf');assert.equal(confirmedNumeric('85999999999','phone',cpf).type,'phone')});

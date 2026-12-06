@@ -1,0 +1,12 @@
+import { useEffect, useState } from 'react';
+import { createReportPdf, reportEntries } from './services/reportPdf';
+export default function ReportPreview({report,onClose}) {
+  const [message,setMessage]=useState('');
+  useEffect(()=>{const key=e=>{if(e.key==='Escape')onClose();};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[onClose]);
+  function file(){return new File([createReportPdf(reportEntries(report.html))],report.name,{type:'application/pdf'});}
+  function download(){try{const pdf=file();const url=URL.createObjectURL(pdf);const a=document.createElement('a');a.href=url;a.download=pdf.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);setMessage('PDF gerado. Confira os downloads ou utilize Compartilhar PDF.');}catch{setMessage('Não foi possível gerar o PDF. Tente novamente.');}}
+  async function share(){try{const pdf=file();if(!navigator.canShare?.({files:[pdf]})){download();return;}await navigator.share({files:[pdf],title:'Relatório LocaCheck'});}catch(e){if(e.name!=='AbortError')setMessage('Não foi possível compartilhar. Use Baixar PDF.');}}
+  function androidPrint(){try{let binary='';for(const byte of new TextEncoder().encode(report.html))binary+=String.fromCharCode(byte);window.LocaCheckAndroid.printHtml(btoa(binary),report.name.replace(/\.pdf$/i,''));}catch{setMessage('Não foi possível abrir a impressão. Use Baixar PDF.');}}
+  const preview=report.html.replace(/<div class="actions">[\s\S]*?<\/div>/,'').replace(/<script>[\s\S]*?<\/script>/g,'');
+  return <div className="reportOverlayV76" role="dialog" aria-modal="true" aria-label="Relatório da consulta"><div className="reportDialogV76"><header><strong>Relatório da consulta</strong><button type="button" className="btn secondary" onClick={onClose} aria-label="Fechar relatório">✕ Fechar</button></header><iframe title="Prévia do relatório" sandbox="" srcDoc={preview}/><footer>{message&&<p role="status">{message}</p>}<div><button type="button" className="btn secondary" onClick={onClose}>Fechar</button><button type="button" className="btn primary" onClick={download}>Baixar PDF</button>{window.LocaCheckAndroid?.printHtml&&<button type="button" className="btn outline" onClick={androidPrint}>Imprimir / salvar</button>}{typeof navigator.share==='function'&&<button type="button" className="btn outline" onClick={share}>Compartilhar PDF</button>}</div></footer></div></div>;
+}

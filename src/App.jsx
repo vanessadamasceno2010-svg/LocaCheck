@@ -36,7 +36,8 @@ import { supabase } from "./supabaseClient";
 import BuyCreditsModal from "./BuyCreditsModal";
 import SupportModal from "./SupportModal";
 import SmartScan from "./SmartScan";
-import { manualSearchCandidates } from "./services/manualSearch";
+import ReportPreview from "./ReportPreview";
+import { manualSearchIntent, confirmedNumeric, manualSearchCandidates } from "./services/manualSearch";
 import MyRentalSiteModal from "./MyRentalSiteModal";
 import PublicRentalSitePage from "./PublicRentalSitePage";
 import { getRentalSiteSlugFromPath } from "./services/rentalSiteService";
@@ -688,8 +689,6 @@ function buildReportShell({ title, subtitle, cpf, nome, sections }) {
     <div class="contentWrap">${sections}<div class="notice"><strong>Responsabilidade:</strong> Este relatório é uma ferramenta de apoio à decisão do locador. As informações devem ser analisadas com responsabilidade, finalidade legítima e conferência própria.</div></div>
     <div class="footer">Relatório gerado pela LocaCheck. Documento destinado ao apoio da análise de locação de veículos.</div>
   </main>
-  <div class="actions"><button class="secondary" onclick="if(window.opener){window.close()}else if(history.length>1){history.back()}">Fechar</button><button onclick="window.print()">Salvar/Imprimir PDF</button></div>
-  <script>setTimeout(function(){ window.focus(); }, 300);</script>
 </body>
 </html>`;
 }
@@ -703,45 +702,6 @@ function isAndroidAppRequest() {
   } catch {
     return false;
   }
-}
-
-function encodeBase64Utf8(value) {
-  const bytes = new TextEncoder().encode(String(value || ""));
-  let binary = "";
-  bytes.forEach((byte) => {
-    binary += String.fromCharCode(byte);
-  });
-  return window.btoa(binary);
-}
-
-function abrirRelatorioConsulta(html, fallbackName = "locacheck-relatorio.html") {
-  if (window.LocaCheckAndroid?.printHtml) {
-    try {
-      window.LocaCheckAndroid.printHtml(
-        encodeBase64Utf8(html),
-        String(fallbackName || "locacheck-relatorio").replace(/\.html$/i, "")
-      );
-      return "android";
-    } catch (error) {
-      console.log("Erro ao abrir impressão no Android:", error);
-    }
-  }
-
-  const janela = window.open("", "_blank", "width=1000,height=800");
-  if (!janela) {
-    baixarTexto(fallbackName, html);
-    return false;
-  }
-  janela.document.open();
-  janela.document.write(html);
-  janela.document.close();
-  setTimeout(() => {
-    try {
-      janela.focus();
-      janela.print();
-    } catch {}
-  }, 650);
-  return true;
 }
 
 function diasAte(dataIso) {
@@ -997,12 +957,8 @@ const DEMO_CONSULTATION_DATA = {
 function DemoConsultation({ onClose, onCreateAccount, isAuthenticated = false }) {
   const demo = DEMO_CONSULTATION_DATA;
 
-  function exportDemoConsultation() {
-    abrirRelatorioConsulta(
-      buildExternalReportHtml(demo),
-      "locacheck-consulta-demonstrativa.html"
-    );
-  }
+  const [demoReport, setDemoReport] = useState(null);
+  function exportDemoConsultation() { setDemoReport({html:buildExternalReportHtml(demo),name:"locacheck-consulta-demonstrativa.pdf"}); }
 
   return (
     <div className="modalOverlay demoOverlayV61" role="dialog" aria-modal="true" aria-label="Consulta demonstrativa">
@@ -1098,6 +1054,7 @@ function DemoConsultation({ onClose, onCreateAccount, isAuthenticated = false })
           </button>
         </div>
       </div>
+      {demoReport && <ReportPreview report={demoReport} onClose={()=>setDemoReport(null)}/>}
     </div>
   );
 }
@@ -1114,6 +1071,10 @@ function App() {
   const [scanFlowActive, setScanFlowActive] = useState(false);
   const [pendingSearch, setPendingSearch] = useState(null);
   const [pendingTypes, setPendingTypes] = useState([]);
+  const [homeText, setHomeText] = useState("");
+  const [homeScanActive, setHomeScanActive] = useState(false);
+  const [reportPreview, setReportPreview] = useState(null);
+  useEffect(()=>{setReportPreview(null);setHomeText("");},[session?.user?.id]);
   useEffect(() => { if (!showSearchForm) { setScanFlowActive(false); setPendingSearch(null); setPendingTypes([]); } }, [showSearchForm]);
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [showSupport, setShowSupport] = useState(false);
@@ -2541,35 +2502,27 @@ function App() {
   }
 
   function exportarConsultaExterna(item) {
-    const cpfFinal = onlyDigits(item?.cpf || item?.cpf_masked || item?.cpf4 || "").slice(-4) || "consulta";
-    const data = new Date().toISOString().slice(0, 10);
-    const abriu = abrirRelatorioConsulta(
-      buildExternalReportHtml(item),
-      `locacheck-relatorio-consulta-externa-${cpfFinal}-${data}.html`
-    );
-    setSearchMessage(
-      abriu === "android"
-        ? "Escolha uma impressora ou a opção Salvar como PDF."
-        : abriu
-          ? "Relatório aberto. Use Salvar como PDF ou Imprimir."
-          : "Relatório baixado em HTML. Abra o arquivo e salve como PDF."
-    );
+    setReportPreview({html:buildExternalReportHtml(item),name:`locacheck-consulta-externa-${new Date().toISOString().slice(0,10)}.pdf`});
   }
-
   function exportarConsultaInterna(item) {
-    const cpfFinal = onlyDigits(item?.cpf || item?.cpf_masked || item?.cpf4 || "").slice(-4) || "consulta";
-    const data = new Date().toISOString().slice(0, 10);
-    const abriu = abrirRelatorioConsulta(
-      buildInternalReportHtml(item),
-      `locacheck-relatorio-consulta-interna-${cpfFinal}-${data}.html`
-    );
-    setSearchMessage(
-      abriu === "android"
-        ? "Escolha uma impressora ou a opção Salvar como PDF."
-        : abriu
-          ? "Relatório aberto. Use Salvar como PDF ou Imprimir."
-          : "Relatório baixado em HTML. Abra o arquivo e salve como PDF."
-    );
+    setReportPreview({html:buildInternalReportHtml(item),name:`locacheck-consulta-interna-${new Date().toISOString().slice(0,10)}.pdf`});
+  }
+  function fecharConsulta() {
+    if(loading) return;
+    setShowSearchForm(false);setHomeText("");setReportPreview(null);setPendingSearch(null);setPendingTypes([]);setScanFlowActive(false);setSearchText("");setSearchResults([]);setSearchMessage("");setCombinedConsultationStatus(null);setProcessConsultation(null);setProcessConsultationMessage("");
+  }
+  function prepararPesquisa(value) {
+    if(loading)return;
+    setSearchText(value);setPendingSearch(null);setPendingTypes([]);setSearchResults([]);setCombinedConsultationStatus(null);setSearchMessage("");setProcessConsultation(null);setProcessConsultationMessage("");setShowSearchForm(true);
+    const intent=manualSearchIntent(value,isValidCpf,isValidEmail);
+    if(intent.kind==='numeric')setPendingTypes([{type:'cpf'},{type:'phone'}]);
+    else if(intent.kind==='email')setPendingSearch(intent.item);
+    else setSearchMessage("Informe um CPF, e-mail válido ou celular com DDD.");
+  }
+  function escolherIdentificador(type) {
+    const item=confirmedNumeric(searchText,type,isValidCpf);
+    if(!item){setSearchMessage(type==='cpf'?"CPF inválido. Informe os 11 dígitos corretos.":"Informe o celular com DDD e 9 dígitos (ex.: (85) 99999-9999).");setPendingTypes([]);return;}
+    setPendingTypes([]);setSearchMessage("");setPendingSearch(item);
   }
 
   async function carregarOcorrenciasAdmin() {
@@ -3948,7 +3901,7 @@ function App() {
           </nav>
 
           <div className="userHeaderToolsV65">
-            <button className="userCreditsPillV65" type="button" onClick={() => setShowBuyCredits(true)} aria-label="Comprar créditos">
+            <button className="userCreditsPillV65" type="button" onClick={() => setShowBuyCredits(true)} aria-label="Adquirir créditos">
               <span>CRÉDITOS</span>
               <strong>{profile.credits}</strong>
             </button>
@@ -3983,13 +3936,13 @@ function App() {
                   <span className="userEyebrowV65">BEM-VINDO(A), {profile.nome || "USUÁRIO"} AO LOCACHECK</span>
                   <h1>Consulta de <em>CPF</em> para Locadoras</h1>
                   <p>Mais segurança nas suas locações. Consulte, registre e gerencie tudo em um só lugar, de forma rápida e prática.</p>
-                  <div className="userHeroActionsV65">
-                    <button className="userHeroPrimaryV65" type="button" onClick={() => { setSearchMessage(""); setSearchResults([]); setSearchText(""); setConsultationMode("internal"); setCombinedConsultationStatus(null); setShowSearchForm(true); }}>
-                      <Search size={20} /> Pesquisar <ArrowRight size={18} />
-                    </button>
-                    <button className="userHeroSecondaryV65" type="button" onClick={() => setShowMyRentalSite(true)}>
-                      <Grid3X3 size={19} /> Meu Site
-                    </button>
+                  <div className="homeSearchV76">
+                    {!homeScanActive && <form onSubmit={e=>{e.preventDefault();prepararPesquisa(homeText);}}>
+                      <label htmlFor="homeSearchV76">Pesquisar locatário</label>
+                      <input id="homeSearchV76" value={homeText} onChange={e=>setHomeText(e.target.value)} placeholder="CPF, e-mail ou celular com DDD" autoComplete="off" maxLength={254} required disabled={loading}/>
+                      <button className="userHeroPrimaryV65" type="submit" disabled={loading}><Search size={20}/> Pesquisar</button>
+                    </form>}
+                    {!getUserSecurityBlock(session, profile) && <SmartScan disabled={loading || showSearchForm} validateCpf={isValidCpf} formatCpf={formatCpfInput} onActiveChange={setHomeScanActive} onConfirm={cpf=>{setHomeText("");setSearchText(formatCpfInput(cpf));setPendingTypes([]);setSearchResults([]);setCombinedConsultationStatus(null);setSearchMessage("");setProcessConsultation(null);setProcessConsultationMessage("");setPendingSearch({type:"cpf",value:cpf});setShowSearchForm(true);}}/>}
                   </div>
                 </div>
                 <div className="userHeroImageV65">
@@ -4000,19 +3953,14 @@ function App() {
               </section>
 
               <section className="userQuickCardsV65" aria-label="Principais recursos">
-                <button type="button" className="userQuickCardV65 featured" onClick={() => { setSearchMessage(""); setSearchResults([]); setSearchText(""); setConsultationMode("internal"); setCombinedConsultationStatus(null); setShowSearchForm(true); }}>
-                  <span className="userQuickIconV65"><Search size={25} /></span>
-                  <span><strong>Pesquisar</strong><small>CPF, e-mail, telefone ou documento</small></span>
-                  <ChevronRight size={21} />
-                </button>
                 <button type="button" className="userQuickCardV65" onClick={() => { setRecordMessage(""); setShowRecordForm(true); }}>
                   <span className="userQuickIconV65"><FileText size={25} /></span>
-                  <span><strong>Registrar Ocorrência</strong><small>Faça o registro de ocorrências com facilidade</small></span>
+                  <span><strong>Inserir Locatário Ruim</strong><small>Registre uma ocorrência comprovada para análise</small></span>
                   <ChevronRight size={21} />
                 </button>
                 <button type="button" className="userQuickCardV65" onClick={() => setShowBuyCredits(true)}>
                   <span className="userQuickIconV65"><WalletCards size={25} /></span>
-                  <span><strong>Comprar Créditos</strong><small>Adquira mais créditos para suas consultas</small></span>
+                  <span><strong>Adquirir Créditos</strong><small>Adquira mais créditos para suas consultas</small></span>
                   <ChevronRight size={21} />
                 </button>
                 <button type="button" className="userQuickCardV65" onClick={() => setShowMyRentalSite(true)}>
@@ -4091,7 +4039,7 @@ function App() {
                 setShowRecordForm(true);
               }}
             >
-              Registrar Ocorrência
+              Inserir Locatário Ruim
             </button>
 
             <button
@@ -4100,7 +4048,7 @@ function App() {
                 setShowBuyCredits(true);
               }}
             >
-              Comprar Créditos
+              Adquirir Créditos
             </button>
 
             {profile.role !== "admin" && (
@@ -4911,7 +4859,7 @@ function App() {
                         </div>
 
                         <small className="fieldHelp">
-                          Planos ativos aparecem automaticamente em Comprar Créditos. Planos inativos ficam ocultos.
+                          Planos ativos aparecem automaticamente em Adquirir Créditos. Planos inativos ficam ocultos.
                         </small>
                       </div>
                     );
@@ -6472,12 +6420,8 @@ function App() {
             <div className="recordModal consultationModalV54">
               <button
                 className="closeModal"
-                onClick={() => {
-                  setShowSearchForm(false);
-                  setPendingSearch(null); setPendingTypes([]);
-                  setProcessConsultation(null);
-                  setProcessConsultationMessage("");
-                }}
+                onClick={fecharConsulta}
+                disabled={loading}
                 aria-label="Fechar consulta"
               >
                 ×
@@ -6490,13 +6434,9 @@ function App() {
                 <form className="recordForm consultSearchV75" onSubmit={(e) => {
                   e.preventDefault();
                   if (loading) return;
-                  const candidates=manualSearchCandidates(searchText,isValidCpf,isValidEmail);
-                  setSearchResults([]); setCombinedConsultationStatus(null); setSearchMessage("");
-                  if (!candidates.length) { setSearchMessage("Informe um CPF válido, e-mail ou telefone com DDD. Para CPF, use o formato 000.000.000-00."); return; }
-                  if (candidates.length===1) setPendingSearch(candidates[0]);
-                  else setPendingTypes(candidates);
+                  prepararPesquisa(searchText);
                 }}>
-                  <input type="text" aria-label="CPF, e-mail ou telefone" placeholder="CPF, e-mail ou telefone" value={searchText} autoComplete="off" maxLength={254} onChange={(e)=>setSearchText(e.target.value)} required disabled={loading}/>
+                  <input type="text" aria-label="CPF, e-mail ou telefone" placeholder="CPF, e-mail ou celular com DDD" value={searchText} autoComplete="off" maxLength={254} onChange={(e)=>setSearchText(e.target.value)} required disabled={loading}/>
                   <button className="btn primary full" disabled={loading}>{loading ? "Consultando..." : "Pesquisar"}</button>
                 </form>
               )}
@@ -6505,7 +6445,7 @@ function App() {
                   onActiveChange={(active)=>{setScanFlowActive(active); if(active){setSearchResults([]);setSearchMessage("");setCombinedConsultationStatus(null);}}}
                   onConfirm={(cpf)=>{setSearchText(formatCpfInput(cpf));setPendingSearch({type:"cpf",value:cpf});}} />
               )}
-              {!!pendingTypes.length && <div className="consultPendingV75"><strong>Qual identificador você informou?</strong><div className="manualTypeV75">{pendingTypes.map(item=><button key={item.type} type="button" className="btn outline" onClick={()=>{setPendingSearch(item);setPendingTypes([]);}}>{item.type==="cpf"?"CPF":"Telefone"}</button>)}</div><button type="button" className="btn outline full" onClick={()=>setPendingTypes([])}>Voltar</button></div>}
+              {!!pendingTypes.length && <div className="consultPendingV75"><strong>O número informado é CPF ou celular?</strong><div className="manualIdentifierV75">{searchText}</div><div className="manualTypeV75">{pendingTypes.map(item=><button key={item.type} type="button" className="btn outline" onClick={()=>{escolherIdentificador(item.type);}}>{item.type==="cpf"?"CPF":"Celular com DDD"}</button>)}</div><button type="button" className="btn outline full" onClick={()=>setPendingTypes([])}>Voltar</button></div>}
               {pendingSearch && <div className="consultPendingV75">
                 <strong>Qual consulta deseja realizar?</strong>
                 <div className="manualIdentifierV75">{pendingSearch.type==="cpf"?formatCpfInput(pendingSearch.value):pendingSearch.value}</div>
@@ -6773,24 +6713,14 @@ function App() {
                 </div>
               )}
 
-              {(searchResults.length > 0 || processConsultation) && (
-                <div className="mobileConsultationFooterV54">
-                  <button
-                    type="button"
-                    className="btn secondary full"
-                    onClick={() => {
-                      setShowSearchForm(false);
-                      setProcessConsultation(null);
-                      setProcessConsultationMessage("");
-                    }}
-                  >
-                    Fechar consulta
-                  </button>
-                </div>
-              )}
+              <div className="consultCloseV76">
+                <button type="button" className="btn secondary full" onClick={fecharConsulta} disabled={loading}>Fechar consulta</button>
+              </div>
             </div>
           </div>
         )}
+
+        {reportPreview && <ReportPreview report={reportPreview} onClose={()=>setReportPreview(null)}/>}
 
         {showRecordForm && (
           <div className="modalOverlay">
@@ -6802,7 +6732,7 @@ function App() {
                 ×
               </button>
 
-              <h2>Registrar Ocorrência</h2>
+              <h2>Inserir Locatário Ruim</h2>
 
               <p>
                 Cadastre uma ocorrência relacionada a um locatário de veículo.
@@ -6886,7 +6816,7 @@ function App() {
                 />
 
                 <button className="btn primary full" disabled={loading}>
-                  {loading ? "Salvando..." : "Registrar ocorrência"}
+                  {loading ? "Salvando..." : "Inserir locatário ruim"}
                 </button>
               </form>
 
@@ -7105,7 +7035,7 @@ function App() {
                   <p>{getPlanDescription(plano)}</p>
 
                   <button className={isLargePack ? "btn primary full" : "btn outline full"} onClick={abrirCompraPublica}>
-                    Comprar créditos
+                    Adquirir créditos
                   </button>
                 </div>
               );
