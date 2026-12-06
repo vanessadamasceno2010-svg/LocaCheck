@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createECDH} from 'node:crypto';
+import {readVapidConfig} from '../api/_utils/vapidConfig.js';import {decodeVapid,withTimeout} from '../src/services/adminPush.js';
+const e=createECDH('prime256v1');e.generateKeys();const env={PUSH_VAPID_PUBLIC_KEY:e.getPublicKey().toString('base64url'),PUSH_VAPID_PRIVATE_KEY:Buffer.concat([Buffer.alloc(32-e.getPrivateKey().length),e.getPrivateKey()]).toString('base64url'),PUSH_VAPID_SUBJECT:'mailto:admin@example.com'};
+test('chaves compatíveis',()=>assert.equal(readVapidConfig(env).publicKey,env.PUSH_VAPID_PUBLIC_KEY));
+test('variável ausente',()=>assert.throws(()=>readVapidConfig({...env,PUSH_VAPID_PRIVATE_KEY:''}),/Variável ausente/));
+test('par incompatível',()=>{const x=createECDH('prime256v1');x.generateKeys();assert.throws(()=>readVapidConfig({...env,PUSH_VAPID_PUBLIC_KEY:x.getPublicKey().toString('base64url')}),/incompatíveis/);});
+test('subject inválido',()=>assert.throws(()=>readVapidConfig({...env,PUSH_VAPID_SUBJECT:'teste'}),/SUBJECT/));
+test('decodifica chave pública',()=>assert.equal(decodeVapid(env.PUSH_VAPID_PUBLIC_KEY).length,65));
+test('recusa chave malformada',()=>assert.throws(()=>decodeVapid('abc'),/inválida/));
+test('timeout de espera',async()=>assert.rejects(withTimeout(new Promise(()=>{}),10,'limite'),/limite/));
+test('resolução normal',async()=>assert.equal(await withTimeout(Promise.resolve(1),100,'limite'),1));

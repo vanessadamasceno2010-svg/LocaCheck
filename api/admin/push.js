@@ -19,7 +19,10 @@ export default async function handler(req,res){
       return res.json({ok:true});
     }
     if(!await getAdmin(id))return res.status(403).json({message:'Acesso exclusivo do gestor'});
-    if(req.method==='GET')return res.json({publicKey:config().publicKey});
+    if(req.method==='GET'){
+      try{return res.json({publicKey:config().publicKey});}
+      catch(e){return res.status(503).json({message:e.message});}
+    }
     if(action==='enable'){
       const s=req.body.subscription;
       if(!validSubscription(s))return res.status(400).json({message:'Inscrição Web Push incompatível'});
