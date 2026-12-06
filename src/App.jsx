@@ -35,6 +35,7 @@ import {
 import { supabase } from "./supabaseClient";
 import BuyCreditsModal from "./BuyCreditsModal";
 import SupportModal from "./SupportModal";
+import SmartScan from "./SmartScan";
 import MyRentalSiteModal from "./MyRentalSiteModal";
 import PublicRentalSitePage from "./PublicRentalSitePage";
 import { getRentalSiteSlugFromPath } from "./services/rentalSiteService";
@@ -6505,6 +6506,10 @@ function App() {
               </button>
 
               <form onSubmit={consultarLocatario} className="recordForm">
+                {consultationMode === "internal" && !getUserSecurityBlock(session, profile) && (
+                  <SmartScan disabled={loading} validateCpf={isValidCpf} formatCpf={formatCpfInput}
+                    onCpf={(cpf) => { setSearchText(formatCpfInput(cpf)); setSearchResults([]); setSearchMessage(""); setCombinedConsultationStatus(null); }} />
+                )}
                 {consultationMode !== "internal" && (
                   <div className="externalSearchTypeV46">
                     <button type="button" className={externalSearchType === "cpf" ? "active" : ""} onClick={() => { setExternalSearchType("cpf"); setSearchText(""); }}>CPF</button>

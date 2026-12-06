@@ -1,0 +1,10 @@
+{
+  "name": "locacheck-ocr-assets",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "tesseract.js": "6.0.1",
+    "tesseract.js-core": "6.1.2",
+    "@tesseract.js-data/por": "1.0.0"
+  }
+}
