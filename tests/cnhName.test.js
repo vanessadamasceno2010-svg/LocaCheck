@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {extractCnhName} from '../src/services/cnhName.js';
+test('modelo antigo, linha seguinte',()=>assert.equal(extractCnhName('NOME\nPESSOA DEMONSTRATIVA\nCPF'),'PESSOA DEMONSTRATIVA'));
+test('modelo novo, rótulo numerado',()=>assert.equal(extractCnhName('1 E 2 NOME E SOBRENOME\nPESSOA DEMONSTRATIVA'),'PESSOA DEMONSTRATIVA'));
+test('nome na mesma linha, acento',()=>assert.equal(extractCnhName('NOME: ÁUREA DEMONSTRATIVA'),'ÁUREA DEMONSTRATIVA'));
+test('não extrai nome de filiação',()=>assert.equal(extractCnhName('NOME DA MÃE\nPESSOA DEMONSTRATIVA'),''));
+test('ambiguidade requer correção manual',()=>assert.equal(extractCnhName('NOME\nPESSOA DEMONSTRATIVA\nNOME\nEXEMPLO FICTÍCIO'),''));
+test('não confunde rótulo seguinte com nome',()=>assert.equal(extractCnhName('NOME\nDATA DE NASCIMENTO'),''));
+test('não interpreta documento como nome',()=>assert.equal(extractCnhName('NOME\n12345678909'),''));

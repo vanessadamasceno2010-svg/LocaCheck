@@ -1110,6 +1110,8 @@ function App() {
 
   const [showRecordForm, setShowRecordForm] = useState(false);
   const [showSearchForm, setShowSearchForm] = useState(false);
+  const [scanFlowActive, setScanFlowActive] = useState(false);
+  useEffect(() => { if (!showSearchForm) setScanFlowActive(false); }, [showSearchForm]);
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [showSupport, setShowSupport] = useState(false);
   const [showConsultationHistory, setShowConsultationHistory] = useState(false);
@@ -2136,8 +2138,10 @@ function App() {
     setLoading(false);
   }
 
-  async function consultarLocatario(e) {
-    e.preventDefault();
+  async function consultarLocatario(e, scan = null) {
+    e?.preventDefault();
+    if (loading) return;
+    if (scan && (!isValidCpf(scan.cpf) || !["internal", "external_advanced"].includes(scan.mode))) return;
 
     const securityBlockMessage = getUserSecurityBlock(session, profile);
     if (securityBlockMessage) {
@@ -2151,17 +2155,25 @@ function App() {
       return;
     }
 
-    if (consultationMode === "internal") {
-      return consultarLocatarioInterno();
+    const selectedMode = scan?.mode || consultationMode;
+    if (scan) {
+      setConsultationMode(selectedMode);
+      setExternalSearchType("cpf");
+      setSearchText(formatCpfInput(scan.cpf));
+      setSearchResults([]);
+      setSearchMessage("");
+      setCombinedConsultationStatus(null);
     }
-
-    return consultarLocatarioExterno();
+    if (selectedMode === "internal") {
+      return consultarLocatarioInterno(scan?.cpf || null);
+    }
+    return consultarLocatarioExterno(scan ? {type: "cpf", value: scan.cpf, mode: selectedMode} : null);
   }
 
-  async function consultarLocatarioInterno() {
+  async function consultarLocatarioInterno(directCpf = null) {
     if (loading) return;
 
-    const searchClean = searchText.trim();
+    const searchClean = String(directCpf || searchText).trim();
 
     if (!searchClean) {
       setSearchMessage("Digite um nome ou CPF para consultar.");
@@ -2185,6 +2197,7 @@ function App() {
 
       if (limitError) {
         console.log("Validação anti-abuso indisponível:", limitError);
+        if (directCpf) { setSearchMessage("Verificação de segurança indisponível. Tente novamente."); setLoading(false); return; }
       } else if (limitData && limitData.success === false) {
         setSearchMessage(limitData.message || "Consulta bloqueada temporariamente por segurança.");
         setLoading(false);
@@ -2192,6 +2205,7 @@ function App() {
       }
     } catch (error) {
       console.log("Erro ao validar limite de consulta:", error);
+      if (directCpf) { setSearchMessage("Verificação de segurança indisponível. Tente novamente."); setLoading(false); return; }
     }
 
     const { data, error } = await supabase.rpc("secure_consult_renter", {
@@ -2232,11 +2246,12 @@ function App() {
   async function consultarLocatarioExterno(directSearch = null) {
     if (loading) return;
 
+    const selectedMode = directSearch?.mode || consultationMode;
     const selectedType = directSearch?.type || externalSearchType;
     const selectedValue = String(directSearch?.value || searchText).trim();
     const cpfDigits = onlyDigits(selectedValue);
-    const creditsNeeded = externalConsultationCredits(consultationMode);
-    const consultationLabel = externalConsultationLabel(consultationMode);
+    const creditsNeeded = externalConsultationCredits(selectedMode);
+    const consultationLabel = externalConsultationLabel(selectedMode);
 
     if (selectedType === "cpf" && !isValidCpf(cpfDigits)) {
       setSearchMessage("Informe um CPF completo e válido.");
@@ -2280,7 +2295,7 @@ function App() {
         body: JSON.stringify({
           searchType: selectedType,
           searchValue: selectedType === "cpf" ? cpfDigits : selectedValue,
-          consultationType: consultationMode,
+          consultationType: selectedMode,
         }),
       });
 
@@ -2295,7 +2310,7 @@ function App() {
 
       const externalResults = (data.results || []).map((item, index) => ({
         ...item,
-        id: `${data.consultationType || consultationMode}-${Date.now()}-external-${index}`,
+        id: `${data.consultationType || selectedMode}-${Date.now()}-external-${index}`,
         result_origin: "external",
         consultation_label: data.consultationLabel || consultationLabel,
         credits_charged: data.creditsCharged || creditsNeeded,
@@ -6465,9 +6480,15 @@ function App() {
                 Escolha entre buscar registros em outras locadoras ou realizar uma consulta externa completa.
               </p>
 
+              {!getUserSecurityBlock(session, profile) && (
+                <SmartScan disabled={loading} validateCpf={isValidCpf} formatCpf={formatCpfInput}
+                  onActiveChange={setScanFlowActive} onConsult={(scan) => consultarLocatario(null, scan)} />
+              )}
+              {!scanFlowActive && <>
               <div className="consultTypeGrid">
                 <button
                   type="button"
+                  disabled={loading}
                   className={consultationMode === "internal" ? "consultTypeCard active" : "consultTypeCard"}
                   onClick={() => {
                     setConsultationMode("internal");
@@ -6483,6 +6504,7 @@ function App() {
 
                 <button
                   type="button"
+                  disabled={loading}
                   className={consultationMode === "external_advanced" ? "consultTypeCard active featuredExternalCompleteV36" : "consultTypeCard featuredExternalCompleteV36"}
                   onClick={() => {
                     setConsultationMode("external_advanced");
@@ -6506,10 +6528,6 @@ function App() {
               </button>
 
               <form onSubmit={consultarLocatario} className="recordForm">
-                {consultationMode === "internal" && !getUserSecurityBlock(session, profile) && (
-                  <SmartScan disabled={loading} validateCpf={isValidCpf} formatCpf={formatCpfInput}
-                    onCpf={(cpf) => { setSearchText(formatCpfInput(cpf)); setSearchResults([]); setSearchMessage(""); setCombinedConsultationStatus(null); }} />
-                )}
                 {consultationMode !== "internal" && (
                   <div className="externalSearchTypeV46">
                     <button type="button" className={externalSearchType === "cpf" ? "active" : ""} onClick={() => { setExternalSearchType("cpf"); setSearchText(""); }}>CPF</button>
@@ -6552,6 +6570,7 @@ function App() {
                   {loading ? "Consultando..." : "Buscar"}
                 </button>
               </form>
+              </>}
 
               {searchMessage && (
                 <div className="authMessage">{searchMessage}</div>
