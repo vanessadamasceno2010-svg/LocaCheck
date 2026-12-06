@@ -8,5 +8,10 @@
       "source": "/site/:path*",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "functions": {
+    "api/admin/push-dispatch.js": {
+      "maxDuration": 60
+    }
+  }
 }

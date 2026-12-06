@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {validEndpoint,validSubscription,authorizedSecret,activeAdmin,payload,retryable,titles} from '../api/_utils/pushRules.js';
+for(const endpoint of ['https://fcm.googleapis.com/fcm/send/token','https://web.push.apple.com/Qabc','https://updates.push.services.mozilla.com/wpush/v2/abc','https://x.notify.windows.com/w/?token=abc'])test('permite endpoint oficial '+endpoint,()=>assert.ok(validEndpoint(endpoint)));
+for(const endpoint of ['http://fcm.googleapis.com/x','https://localhost/a','https://127.0.0.1/a','https://fcm.googleapis.com.evil.org/a','https://evilpush.apple.com/a','https://fcm.googleapis.com@evil.org/x','https://fcm.googleapis.com:8443/x','https://fcm.googleapis.com/x#abc','https://user@fcm.googleapis.com/x'])test('bloqueia endpoint '+endpoint,()=>assert.equal(validEndpoint(endpoint),false));
+const sample={endpoint:'https://fcm.googleapis.com/fcm/send/a',keys:{p256dh:Buffer.concat([Buffer.from([4]),Buffer.alloc(64)]).toString('base64url'),auth:Buffer.alloc(16).toString('base64url')}};
+test('valida formato das chaves',()=>{assert.ok(validSubscription(sample));assert.ok(!validSubscription({...sample,keys:{...sample.keys,auth:'a'}}));});
+test('cron exige segredo correto',()=>{const secret='a'.repeat(64);assert.ok(authorizedSecret('Bearer '+secret,secret));assert.ok(!authorizedSecret('Bearer '+secret+'x',secret));assert.ok(!authorizedSecret('Bearer abc','abc'));assert.ok(!authorizedSecret('',undefined));});
+test('somente gestor ativo',()=>{assert.ok(activeAdmin({role:'admin',account_status:'ativo'}));assert.ok(!activeAdmin({role:'user'}));assert.ok(!activeAdmin({role:'admin',is_blocked:true}));assert.ok(!activeAdmin({role:'admin',account_status:'pendente'}));});
+for(const kind of ['signup','internal','external','purchase','test'])test('payload mínimo '+kind,()=>{const p=JSON.parse(payload(kind,'abc'));assert.equal(p.title,titles[kind]);assert.deepEqual(Object.keys(p),['title','body','tag']);assert.equal(p.tag,'lc-abc');});
+test('rejeita evento não reconhecido',()=>assert.throws(()=>payload('arbitrary','1')));
+test('repetir apenas falhas temporárias',()=>{for(const s of [undefined,408,429,500,503])assert.ok(retryable(s));for(const s of [400,401,403,404,410])assert.ok(!retryable(s));});

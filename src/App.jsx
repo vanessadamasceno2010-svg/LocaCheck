@@ -37,6 +37,8 @@ import BuyCreditsModal from "./BuyCreditsModal";
 import SupportModal from "./SupportModal";
 import SmartScan from "./SmartScan";
 import ReportPreview from "./ReportPreview";
+import AdminPushPanel from "./AdminPushPanel";
+import { disableAdminPush } from "./services/adminPush";
 import { manualSearchIntent, confirmedNumeric, manualSearchCandidates } from "./services/manualSearch";
 import MyRentalSiteModal from "./MyRentalSiteModal";
 import PublicRentalSitePage from "./PublicRentalSitePage";
@@ -1994,6 +1996,9 @@ function App() {
   }
 
   async function sair() {
+    if (profile?.role === "admin") {
+      try { await disableAdminPush(session?.access_token); } catch { /* Push não pode impedir logout. */ }
+    }
     await supabase.auth.signOut();
     setSession(null);
     setProfile(null);
@@ -4097,6 +4102,8 @@ function App() {
                     : "Atualizar Dashboard"}
                 </button>
               </div>
+
+              <AdminPushPanel session={session} nativeMode={androidAppMode} />
 
               {(adminActivityMessage || adminDailyMessage) && (
                 <div className="authMessage">{adminActivityMessage || adminDailyMessage}</div>
