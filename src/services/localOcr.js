@@ -36,3 +36,19 @@ export async function createLocalWorker(logger) {
     workerBlobURL: false, cacheMethod: 'none', logger,
   });
 }
+
+// Second pass on a separate canvas: preserve the original; boost contrast for faded print.
+export function enhanceDocument(canvas) {
+  const next=document.createElement('canvas');
+  next.width=canvas.width; next.height=canvas.height;
+  const ctx=next.getContext('2d');
+  if(!ctx) return canvas;
+  ctx.drawImage(canvas,0,0);
+  const image=ctx.getImageData(0,0,next.width,next.height);
+  for(let i=0;i<image.data.length;i+=4){
+    const gray=.299*image.data[i]+.587*image.data[i+1]+.114*image.data[i+2];
+    const v=Math.max(0,Math.min(255,(gray-128)*1.45+128));
+    image.data[i]=image.data[i+1]=image.data[i+2]=v;
+  }
+  ctx.putImageData(image,0,0); return next;
+}

@@ -8,3 +8,7 @@ test('não extrai nome de filiação',()=>assert.equal(extractCnhName('NOME DA M
 test('ambiguidade requer correção manual',()=>assert.equal(extractCnhName('NOME\nPESSOA DEMONSTRATIVA\nNOME\nEXEMPLO FICTÍCIO'),''));
 test('não confunde rótulo seguinte com nome',()=>assert.equal(extractCnhName('NOME\nDATA DE NASCIMENTO'),''));
 test('não interpreta documento como nome',()=>assert.equal(extractCnhName('NOME\n12345678909'),''));
+test('RG: nome completo',()=>assert.equal(extractCnhName('NOME COMPLETO\nPESSOA DEMONSTRATIVA'),'PESSOA DEMONSTRATIVA'));
+test('CIN: rótulo bilíngue',()=>assert.equal(extractCnhName('NOME / NAME\nPESSOA DEMONSTRATIVA'),'PESSOA DEMONSTRATIVA'));
+test('não confunde nome social',()=>assert.equal(extractCnhName('NOME SOCIAL\nPESSOA DEMONSTRATIVA'),''));
+test('RG: nome do titular',()=>assert.equal(extractCnhName('NOME DO TITULAR: PESSOA DEMONSTRATIVA'),'PESSOA DEMONSTRATIVA'));

@@ -13,7 +13,7 @@
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
     "prebuild": "node tools/prepare-ocr.mjs",
     "predev": "node tools/prepare-ocr.mjs",
-    "test:ocr": "node --test tests/cnhCpf.test.js tests/cnhName.test.js tests/smartScanFlow.test.js"
+    "test:ocr": "node --test tests/cnhCpf.test.js tests/cnhName.test.js tests/smartScanFlow.test.js tests/manualSearch.test.js"
   },
   "dependencies": {
     "@capacitor/android": "7.6.8",

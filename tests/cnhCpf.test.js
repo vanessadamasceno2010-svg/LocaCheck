@@ -16,3 +16,5 @@ test('inválido ou sequência repetida',()=>assert.deepEqual(extractCpfCandidate
 test('não substitui letras por dígitos',()=>assert.deepEqual(extractCpfCandidates('CPF 123.456.789-O9',valid),[]));
 test('deduplica e preserva ambiguidade',()=>assert.deepEqual(extractCpfCandidates('123.456.789-09 CPF 12345678909 987.654.321-00',valid),[cpf,other]));
 test('não captura CPF dentro de número maior',()=>assert.deepEqual(extractCpfCandidates('CPF 123456789099 9123.456.789-09',valid),[]));
+test('CIN rótulo bilíngue',()=>assert.deepEqual(extractCpfCandidates('REGISTRO GERAL - CPF / PERSONAL NUMBER\n12345678909',valid),[cpf]));
+test('RG sem CPF não inventa CPF',()=>assert.deepEqual(extractCpfCandidates('REGISTRO GERAL 12345678909\nNOME PESSOA DEMONSTRATIVA',valid),[]));

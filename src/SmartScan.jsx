@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Upload, ScanLine, ShieldCheck, X } from 'lucide-react';
 import { extractCpfCandidates } from './services/cnhCpf';
 import { extractCnhName } from './services/cnhName';
-import { createLocalWorker, prepareImage } from './services/localOcr';
+import { createLocalWorker, prepareImage, enhanceDocument } from './services/localOcr';
 import './SmartScan.css';
 
-export default function SmartScan({ onConsult, validateCpf, formatCpf, disabled, onActiveChange }) {
+export default function SmartScan({ onConfirm, validateCpf, formatCpf, disabled, onActiveChange }) {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [progress,setProgress] = useState(0);
   const [stage,setStage] = useState('upload');
   const [name,setName] = useState('');
   const [cpf,setCpf] = useState('');
+  const [correcting,setCorrecting] = useState(false);
   const input = useRef(null), operation = useRef(null), submitted = useRef(false);
   const stop = () => {
     const job = operation.current;
@@ -19,7 +20,7 @@ export default function SmartScan({ onConsult, validateCpf, formatCpf, disabled,
     if (job?.worker) void job.worker.terminate().catch(()=>{});
     if (job?.timer) clearTimeout(job.timer);
   };
-  function reset(text='') { stop(); setBusy(false); setStage('upload'); setName(''); setCpf(''); setMessage(text); submitted.current=false; onActiveChange?.(false); }
+  function reset(text='') { stop(); setBusy(false); setStage('upload'); setName(''); setCpf(''); setCorrecting(false); setMessage(text); submitted.current=false; onActiveChange?.(false); }
   useEffect(() => () => { stop(); onActiveChange?.(false); }, []);
   useEffect(() => { if(disabled) reset(); }, [disabled]);
   async function read(event) {
@@ -27,7 +28,7 @@ export default function SmartScan({ onConsult, validateCpf, formatCpf, disabled,
     if (!file || disabled || operation.current) return;
     reset(); setProgress(0);
     if (!(file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) || file.size > 12*1024*1024) {
-      setMessage('Selecione uma imagem da CNH de até 12 MB. PDF não é suportado.'); return;
+      setMessage('Selecione uma imagem de CNH, RG ou CIN de até 12 MB. PDF não é suportado.'); return;
     }
     const job = {worker:null,timer:null}; operation.current = job; setBusy(true); onActiveChange?.(true);
     const active = () => operation.current === job;
@@ -40,30 +41,44 @@ export default function SmartScan({ onConsult, validateCpf, formatCpf, disabled,
       job.worker = worker;
       const {data} = await worker.recognize(canvas);
       if(!active()) return;
-      const candidates = extractCpfCandidates(data.text,validateCpf);
-      const detectedName = extractCnhName(data.text);
+      let candidates = extractCpfCandidates(data.text,validateCpf);
+      let detectedName = extractCnhName(data.text);
+      if(candidates.length!==1 || !detectedName) {
+        try {
+          setProgress(0);
+          await worker.setParameters({tessedit_pageseg_mode:'11'});
+          const second=await worker.recognize(enhanceDocument(canvas));
+          if(!active()) return;
+          candidates=[...new Set([...candidates,...extractCpfCandidates(second.data.text,validateCpf)])];
+          const secondName=extractCnhName(second.data.text);
+          if(!detectedName) detectedName=secondName;
+          else if(secondName && detectedName.normalize('NFD').replace(/\p{M}/gu,'').toUpperCase()!==secondName.normalize('NFD').replace(/\p{M}/gu,'').toUpperCase()) detectedName='';
+        } catch { /* Original pass remains available. */ }
+      }
+      if(!active()) return;
       setName(detectedName); setCpf(candidates.length===1 ? formatCpf(candidates[0]) : ''); setStage('confirm');
-      setMessage(detectedName && candidates.length===1 ? 'Confira os dados com o documento original.' : 'A leitura foi parcial ou ambígua. Preencha ou corrija os campos conforme o documento.');
+      setMessage(candidates.length===1 ? 'Confira o CPF com o documento original.' : 'CPF ausente ou ambíguo. Use Corrigir CPF para informar o número completo.');
     } catch { if(active()) { setMessage('Não foi possível ler a imagem. Tente JPG/PNG ou consulte manualmente.'); onActiveChange?.(false); } }
     finally { if(active()) { stop(); setBusy(false); } }
   }
-  const valid = name.trim().length >= 3 && /\p{L}/u.test(name) && validateCpf(cpf);
-  function choose(mode) {
-    if(disabled || submitted.current || !valid || stage!=='choose') return;
+  const valid = validateCpf(cpf);
+  function confirm() {
+    if(disabled || submitted.current || !valid || correcting || stage!=='confirm') return;
     submitted.current=true;
     const confirmedCpf=cpf.replace(/\D/g,'');
-    reset(); submitted.current=true;
-    // Nome, foto e texto OCR ficam no componente. Só CPF confirmado segue para a consulta existente.
-    onConsult({mode,cpf:confirmedCpf});
+    reset();
+    onConfirm(confirmedCpf);
   }
-  return <section className="smartScanV74" aria-label="Leitura de CNH">
-    <div className="smartScanHeader"><span className="smartScanIcon"><ScanLine size={23}/></span><div><strong>Smart Scan CNH</strong><small>Consulte a partir de uma imagem do documento.</small></div></div>
-    <input ref={input} type="file" accept="image/*" onChange={read} hidden aria-label="Selecionar imagem da CNH"/>
+  return <section className="smartScanV74" aria-label="Leitura de CNH, RG ou CIN">
+    <div className="smartScanHeader"><span className="smartScanIcon"><ScanLine size={23}/></span><div><strong>Escanear documento</strong><small>CNH, RG ou Carteira de Identidade Nacional (CIN).</small></div></div>
+    <input ref={input} type="file" accept="image/*" onChange={read} hidden aria-label="Selecionar imagem do documento"/>
     {stage==='upload' && !busy && <div className="smartScanActions"><button type="button" disabled={disabled} onClick={()=>input.current?.click()}><Upload size={18}/> Carregar documento</button></div>}
     {busy && <div className="smartScanProgress" role="status"><span>{progress ? `Lendo documento: ${progress}%` : 'Preparando leitura local…'}</span><progress max="100" value={progress||undefined}/><button type="button" onClick={()=>reset('Leitura cancelada.')}><X size={16}/> Cancelar leitura</button></div>}
     {message && <p role="status" className="smartScanMessage">{message}</p>}
-    {stage==='confirm' && <div className="smartScanConfirm"><strong>Confirme os dados</strong><label>Nome completo<input value={name} maxLength={100} autoComplete="off" onChange={e=>setName(e.target.value)} placeholder="Nome conforme CNH"/></label><label>CPF completo<input value={cpf} inputMode="numeric" autoComplete="off" onChange={e=>setCpf(formatCpf(e.target.value))} placeholder="000.000.000-00"/></label><button type="button" disabled={disabled||!valid} onClick={()=>{setStage('choose');setMessage('');}}>Confirmar dados</button><button type="button" onClick={()=>reset()}>Carregar outro documento</button></div>}
-    {stage==='choose' && <div className="smartScanConfirm"><strong>Qual consulta deseja realizar?</strong><div className="smartScanIdentity"><span>{name}</span><span>{formatCpf(cpf)}</span></div><div className="smartScanChoices"><button type="button" disabled={disabled} onClick={()=>choose('internal')}><strong>Consulta simples · 1 crédito</strong><small>Somente a base interna de locadoras.</small></button><button type="button" disabled={disabled} onClick={()=>choose('external_advanced')}><strong>Consulta completa · 3 créditos</strong><small>Base interna + consulta externa completa já existente, conforme disponibilidade e autorização.</small></button></div><button type="button" onClick={()=>setStage('confirm')}>Voltar e corrigir</button><button type="button" onClick={()=>reset()}>Cancelar</button></div>}
-    <small className="smartScanPrivacy"><ShieldCheck size={16}/> Leitura local. Não verifica a autenticidade da CNH. Consulte somente documentos autorizados.</small>
+    {stage==='confirm' && <div className="smartScanConfirm"><strong>Dados identificados</strong><div className="smartScanReadOnly"><small>Nome</small><span>{name}</span><small>CPF</small><strong>{cpf || 'Não identificado'}</strong></div>
+    {!correcting && <button type="button" className="smartScanCorrect" disabled={disabled} onClick={()=>setCorrecting(true)}>Corrigir CPF</button>}
+    {correcting && <><label>CPF completo<input autoFocus value={cpf} inputMode="numeric" autoComplete="off" onChange={e=>setCpf(formatCpf(e.target.value))} placeholder="000.000.000-00"/></label><button type="button" disabled={disabled||!valid} onClick={()=>{setCorrecting(false);setMessage('Confira o CPF com o documento original.');}}>Salvar CPF</button></>}
+    <button type="button" className="smartScanConfirmPrimary" disabled={disabled||!valid||correcting} onClick={confirm}>Confirmar</button><button type="button" onClick={()=>reset()}>Carregar outro documento</button></div>}
+    <small className="smartScanPrivacy"><ShieldCheck size={16}/> Leitura local. Não verifica a autenticidade do documento. Consulte somente documentos autorizados.</small>
   </section>;
 }

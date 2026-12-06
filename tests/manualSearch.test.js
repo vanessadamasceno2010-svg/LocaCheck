@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {manualSearchCandidates as c} from '../src/services/manualSearch.js';
+const cpf=v=>v==='12345678909'||v==='85999999999'; const email=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+const parse=v=>c(v,cpf,email);
+test('CPF formatado',()=>assert.deepEqual(parse('123.456.789-09'),[{type:'cpf',value:'12345678909'}]));
+test('telefone com DDD',()=>assert.deepEqual(parse('(85) 99999-9999'),[{type:'phone',value:'85999999999'}]));
+test('email',()=>assert.deepEqual(parse('EXEMPLO@EXAMPLE.COM'),[{type:'email',value:'exemplo@example.com'}]));
+test('CPF e telefone ambíguos exigem escolha',()=>assert.equal(parse('85999999999').length,2));
+test('CPF formatado inválido não vira telefone',()=>assert.deepEqual(parse('859.999.999-98'),[]));
+test('entrada inválida',()=>assert.deepEqual(parse('abc12345678909'),[]));

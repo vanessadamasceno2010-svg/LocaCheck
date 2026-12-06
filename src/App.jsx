@@ -36,6 +36,7 @@ import { supabase } from "./supabaseClient";
 import BuyCreditsModal from "./BuyCreditsModal";
 import SupportModal from "./SupportModal";
 import SmartScan from "./SmartScan";
+import { manualSearchCandidates } from "./services/manualSearch";
 import MyRentalSiteModal from "./MyRentalSiteModal";
 import PublicRentalSitePage from "./PublicRentalSitePage";
 import { getRentalSiteSlugFromPath } from "./services/rentalSiteService";
@@ -1111,7 +1112,9 @@ function App() {
   const [showRecordForm, setShowRecordForm] = useState(false);
   const [showSearchForm, setShowSearchForm] = useState(false);
   const [scanFlowActive, setScanFlowActive] = useState(false);
-  useEffect(() => { if (!showSearchForm) setScanFlowActive(false); }, [showSearchForm]);
+  const [pendingSearch, setPendingSearch] = useState(null);
+  const [pendingTypes, setPendingTypes] = useState([]);
+  useEffect(() => { if (!showSearchForm) { setScanFlowActive(false); setPendingSearch(null); setPendingTypes([]); } }, [showSearchForm]);
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [showSupport, setShowSupport] = useState(false);
   const [showConsultationHistory, setShowConsultationHistory] = useState(false);
@@ -2141,7 +2144,12 @@ function App() {
   async function consultarLocatario(e, scan = null) {
     e?.preventDefault();
     if (loading) return;
-    if (scan && (!isValidCpf(scan.cpf) || !["internal", "external_advanced"].includes(scan.mode))) return;
+    if (scan) {
+      if (!["internal", "external_advanced"].includes(scan.mode)) return;
+      const type = scan.type || "cpf";
+      if (type === "cpf") { if (!isValidCpf(scan.cpf)) return; }
+      else if (scan.mode !== "external_advanced" || !manualSearchCandidates(scan.value, isValidCpf, isValidEmail).some(item => item.type === type)) return;
+    }
 
     const securityBlockMessage = getUserSecurityBlock(session, profile);
     if (securityBlockMessage) {
@@ -2158,8 +2166,8 @@ function App() {
     const selectedMode = scan?.mode || consultationMode;
     if (scan) {
       setConsultationMode(selectedMode);
-      setExternalSearchType("cpf");
-      setSearchText(formatCpfInput(scan.cpf));
+      setExternalSearchType(scan.type || "cpf");
+      setSearchText(scan.cpf ? formatCpfInput(scan.cpf) : scan.value);
       setSearchResults([]);
       setSearchMessage("");
       setCombinedConsultationStatus(null);
@@ -2167,7 +2175,7 @@ function App() {
     if (selectedMode === "internal") {
       return consultarLocatarioInterno(scan?.cpf || null);
     }
-    return consultarLocatarioExterno(scan ? {type: "cpf", value: scan.cpf, mode: selectedMode} : null);
+    return consultarLocatarioExterno(scan ? {type: scan.type || "cpf", value: scan.cpf || scan.value, mode: selectedMode} : null);
   }
 
   async function consultarLocatarioInterno(directCpf = null) {
@@ -3977,7 +3985,7 @@ function App() {
                   <p>Mais segurança nas suas locações. Consulte, registre e gerencie tudo em um só lugar, de forma rápida e prática.</p>
                   <div className="userHeroActionsV65">
                     <button className="userHeroPrimaryV65" type="button" onClick={() => { setSearchMessage(""); setSearchResults([]); setSearchText(""); setConsultationMode("internal"); setCombinedConsultationStatus(null); setShowSearchForm(true); }}>
-                      <Search size={20} /> Consultar CPF <ArrowRight size={18} />
+                      <Search size={20} /> Pesquisar <ArrowRight size={18} />
                     </button>
                     <button className="userHeroSecondaryV65" type="button" onClick={() => setShowMyRentalSite(true)}>
                       <Grid3X3 size={19} /> Meu Site
@@ -3994,7 +4002,7 @@ function App() {
               <section className="userQuickCardsV65" aria-label="Principais recursos">
                 <button type="button" className="userQuickCardV65 featured" onClick={() => { setSearchMessage(""); setSearchResults([]); setSearchText(""); setConsultationMode("internal"); setCombinedConsultationStatus(null); setShowSearchForm(true); }}>
                   <span className="userQuickIconV65"><Search size={25} /></span>
-                  <span><strong>Consultar CPF</strong><small>Consulta interna ou externa completa</small></span>
+                  <span><strong>Pesquisar</strong><small>CPF, e-mail, telefone ou documento</small></span>
                   <ChevronRight size={21} />
                 </button>
                 <button type="button" className="userQuickCardV65" onClick={() => { setRecordMessage(""); setShowRecordForm(true); }}>
@@ -4072,8 +4080,8 @@ function App() {
                 setShowSearchForm(true);
               }}
             >
-              Consultar CPF
-              <small>Consulta interna ou externa completa</small>
+              Pesquisar
+              <small>CPF, e-mail, telefone ou documento</small>
             </button>
 
             <button
@@ -6466,6 +6474,7 @@ function App() {
                 className="closeModal"
                 onClick={() => {
                   setShowSearchForm(false);
+                  setPendingSearch(null); setPendingTypes([]);
                   setProcessConsultation(null);
                   setProcessConsultationMessage("");
                 }}
@@ -6476,101 +6485,41 @@ function App() {
 
               <h2>Realizar consulta</h2>
 
-              <p>
-                Escolha entre buscar registros em outras locadoras ou realizar uma consulta externa completa.
-              </p>
-
-              {!getUserSecurityBlock(session, profile) && (
-                <SmartScan disabled={loading} validateCpf={isValidCpf} formatCpf={formatCpfInput}
-                  onActiveChange={setScanFlowActive} onConsult={(scan) => consultarLocatario(null, scan)} />
+              <p>Pesquise por CPF, e-mail ou telefone, ou escaneie um documento.</p>
+              {!scanFlowActive && !pendingSearch && !pendingTypes.length && (
+                <form className="recordForm consultSearchV75" onSubmit={(e) => {
+                  e.preventDefault();
+                  if (loading) return;
+                  const candidates=manualSearchCandidates(searchText,isValidCpf,isValidEmail);
+                  setSearchResults([]); setCombinedConsultationStatus(null); setSearchMessage("");
+                  if (!candidates.length) { setSearchMessage("Informe um CPF válido, e-mail ou telefone com DDD. Para CPF, use o formato 000.000.000-00."); return; }
+                  if (candidates.length===1) setPendingSearch(candidates[0]);
+                  else setPendingTypes(candidates);
+                }}>
+                  <input type="text" aria-label="CPF, e-mail ou telefone" placeholder="CPF, e-mail ou telefone" value={searchText} autoComplete="off" maxLength={254} onChange={(e)=>setSearchText(e.target.value)} required disabled={loading}/>
+                  <button className="btn primary full" disabled={loading}>{loading ? "Consultando..." : "Pesquisar"}</button>
+                </form>
               )}
-              {!scanFlowActive && <>
-              <div className="consultTypeGrid">
-                <button
-                  type="button"
-                  disabled={loading}
-                  className={consultationMode === "internal" ? "consultTypeCard active" : "consultTypeCard"}
-                  onClick={() => {
-                    setConsultationMode("internal");
-                    setSearchResults([]);
-                    setSearchMessage("");
-                    setCombinedConsultationStatus(null);
-                  }}
-                >
-                  <strong>Consulta Interna</strong>
-                  <span>1 crédito</span>
-                  <small>Busca registro do locador em outras locadoras.</small>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={loading}
-                  className={consultationMode === "external_advanced" ? "consultTypeCard active featuredExternalCompleteV36" : "consultTypeCard featuredExternalCompleteV36"}
-                  onClick={() => {
-                    setConsultationMode("external_advanced");
-                    setSearchResults([]);
-                    setSearchMessage("");
-                    setCombinedConsultationStatus(null);
-                  }}
-                >
-                  <strong>Consulta Externa Completa</strong>
-                  <span>3 créditos</span>
-                  <small>Fonte externa completa + verificação da base interna, sem crédito extra.</small>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                className="btn outline full consultationDemoButtonV63"
-                onClick={() => setShowDemoConsultation(true)}
-              >
-                Ver consulta demonstrativa completa
-              </button>
-
-              <form onSubmit={consultarLocatario} className="recordForm">
-                {consultationMode !== "internal" && (
-                  <div className="externalSearchTypeV46">
-                    <button type="button" className={externalSearchType === "cpf" ? "active" : ""} onClick={() => { setExternalSearchType("cpf"); setSearchText(""); }}>CPF</button>
-                    <button type="button" className={externalSearchType === "phone" ? "active" : ""} onClick={() => { setExternalSearchType("phone"); setSearchText(""); }}>Telefone</button>
-                    <button type="button" className={externalSearchType === "email" ? "active" : ""} onClick={() => { setExternalSearchType("email"); setSearchText(""); }}>E-mail</button>
-                  </div>
-                )}
-                <input
-                  type={consultationMode !== "internal" && externalSearchType === "email" ? "email" : "text"}
-                  placeholder={
-                    consultationMode === "internal"
-                      ? "Nome ou CPF"
-                      : externalSearchType === "cpf"
-                        ? "CPF completo"
-                        : externalSearchType === "phone"
-                          ? "Telefone com DDD"
-                          : "E-mail completo"
-                  }
-                  value={searchText}
-                  onChange={(e) => {
-                    const value = consultationMode === "internal"
-                      ? e.target.value
-                      : externalSearchType === "cpf"
-                        ? formatCpfInput(e.target.value)
-                        : externalSearchType === "phone"
-                          ? formatWhatsappInput(e.target.value)
-                          : e.target.value;
-                    setSearchText(value);
-                  }}
-                  required
-                />
-
-                {consultationMode === "internal" && (
-                  <p className="documentPublicNotice">
-                    Consulta interna: consome 1 crédito e busca registro do locador em outras locadoras.
-                  </p>
-                )}
-
-                <button className="btn primary full" disabled={loading}>
-                  {loading ? "Consultando..." : "Buscar"}
-                </button>
-              </form>
-              </>}
+              {!pendingSearch && !pendingTypes.length && !getUserSecurityBlock(session, profile) && (
+                <SmartScan disabled={loading} validateCpf={isValidCpf} formatCpf={formatCpfInput}
+                  onActiveChange={(active)=>{setScanFlowActive(active); if(active){setSearchResults([]);setSearchMessage("");setCombinedConsultationStatus(null);}}}
+                  onConfirm={(cpf)=>{setSearchText(formatCpfInput(cpf));setPendingSearch({type:"cpf",value:cpf});}} />
+              )}
+              {!!pendingTypes.length && <div className="consultPendingV75"><strong>Qual identificador você informou?</strong><div className="manualTypeV75">{pendingTypes.map(item=><button key={item.type} type="button" className="btn outline" onClick={()=>{setPendingSearch(item);setPendingTypes([]);}}>{item.type==="cpf"?"CPF":"Telefone"}</button>)}</div><button type="button" className="btn outline full" onClick={()=>setPendingTypes([])}>Voltar</button></div>}
+              {pendingSearch && <div className="consultPendingV75">
+                <strong>Qual consulta deseja realizar?</strong>
+                <div className="manualIdentifierV75">{pendingSearch.type==="cpf"?formatCpfInput(pendingSearch.value):pendingSearch.value}</div>
+                <div className="consultTypeGrid">
+                  <button type="button" disabled={loading || pendingSearch.type!=="cpf"} className="consultTypeCard" onClick={()=>{const item=pendingSearch;setPendingSearch(null);void consultarLocatario(null,{mode:"internal",cpf:item.value});}}>
+                    <strong>Consulta simples</strong><span>1 crédito</span><small>{pendingSearch.type==="cpf"?"Somente a base interna de locadoras.":"Disponível apenas para CPF."}</small>
+                  </button>
+                  <button type="button" disabled={loading} className="consultTypeCard featuredExternalCompleteV36" onClick={()=>{const item=pendingSearch;setPendingSearch(null);void consultarLocatario(null,item.type==="cpf"?{mode:"external_advanced",cpf:item.value}:{mode:"external_advanced",type:item.type,value:item.value});}}>
+                    <strong>Consulta externa completa</strong><span>3 créditos</span><small>Fonte externa e verificação interna conforme disponibilidade e autorização.</small>
+                  </button>
+                </div>
+                <button type="button" className="btn outline full" disabled={loading} onClick={()=>setPendingSearch(null)}>Voltar</button>
+              </div>}
+              {!scanFlowActive && !pendingSearch && !pendingTypes.length && <button type="button" className="btn outline full consultationDemoButtonV63" onClick={()=>setShowDemoConsultation(true)}>Ver consulta demonstrativa completa</button>}
 
               {searchMessage && (
                 <div className="authMessage">{searchMessage}</div>
