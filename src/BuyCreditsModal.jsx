@@ -182,7 +182,7 @@ function BuyCreditsModal({ onClose }) {
 
         {!pixCode && (
           <p>
-            Escolha um plano. Todos os planos ficam visíveis em uma tela para facilitar a comparação.
+            Escolha um pacote de créditos. Após confirmação da compra, o modo simples fica gratuito por 30 dias, sujeito às regras de segurança.
           </p>
         )}
 

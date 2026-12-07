@@ -2205,11 +2205,15 @@ function App() {
 
     setSearchResults(results);
 
+    const bonusMessage = data?.used_monthly_simple_bonus || data?.monthly_simple_bonus_active
+      ? " Consulta simples gratuita aplicada sem descontar créditos."
+      : "";
+
     if (results.length === 0) {
-      setSearchMessage(INTERNAL_NO_RECORDS_MESSAGE);
+      setSearchMessage(`${INTERNAL_NO_RECORDS_MESSAGE}${bonusMessage}`.trim());
     } else {
       setSearchMessage(
-        `Consulta interna realizada. ${results.length} registro(s) encontrado(s).`
+        `Consulta interna realizada. ${results.length} registro(s) encontrado(s).${bonusMessage}`
       );
     }
 
@@ -4171,200 +4175,90 @@ function App() {
                 </button>
               </section>
 
-              <div className="adminQuickActions adminQuickActionsV51">
-                <button className="btn primary" type="button" onClick={() => setAdminActiveSection("ocorrencias")}>
-                  <ClipboardCheck size={18} /> Analisar ocorrências
-                </button>
-                <button className="btn outline" type="button" onClick={() => setAdminActiveSection("atividade")}>
-                  <Activity size={18} /> Ver atividade
-                </button>
-                <button className="btn outline" type="button" onClick={() => setAdminActiveSection("usuarios")}>
-                  <Users size={18} /> Gerenciar usuários
-                </button>
-                <button className="btn outline" type="button" onClick={() => setAdminActiveSection("financeiro")}>
-                  <BadgeDollarSign size={18} /> Abrir financeiro
-                </button>
-              </div>
+
             </section>
           )}
 
           {profile.role === "admin" && (
-            <section className="adminNavigationPanel" aria-label="Navegação do painel administrativo">
+            <section className="adminNavigationPanel adminNavigationPanelV78" aria-label="Navegação do painel administrativo">
               <div className="adminNavigationIntro">
                 <div>
                   <span>Menu administrativo</span>
-                  <h2>Ferramentas organizadas por função</h2>
-                  <p>Toque em uma categoria para abrir as opções. O Dashboard permanece como página principal.</p>
+                  <h2>Gestão rápida do sistema</h2>
+                  <p>Use os atalhos abaixo para abrir as áreas principais do gestor com menos toques e leitura mais clara no celular.</p>
                 </div>
               </div>
 
-              <div className={`adminMenuGroup ${adminOpenMenu === "acompanhamento" ? "open" : ""}`}>
-                <button
-                  type="button"
-                  className="adminMenuGroupToggle"
-                  aria-expanded={adminOpenMenu === "acompanhamento"}
-                  onClick={() => setAdminOpenMenu(adminOpenMenu === "acompanhamento" ? null : "acompanhamento")}
-                >
-                  <span className="adminMenuGroupIcon"><BarChart3 size={21} /></span>
-                  <span>
-                    <strong>Acompanhamento</strong>
-                    <small>Dashboard, visitas e consultas</small>
-                  </span>
-                  <ChevronDown className="adminMenuChevron" size={21} />
-                </button>
-
-                {adminOpenMenu === "acompanhamento" && (
-                  <div className="adminCategoryMenu adminCascadeMenu">
-                  <button
-                    type="button"
-                    className={adminActiveSection === "resumo" ? "active overviewShortcut" : "overviewShortcut"}
-                    onClick={() => {
-                      setAdminActiveSection("resumo");
-                      setAdminOpenMenu(null);
-                    }}
-                  >
-                    <LayoutDashboard size={22} />
-                    <span><strong>Dashboard</strong><small>Resumo diário principal</small></span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={adminActiveSection === "atividade" ? "active activityShortcut" : "activityShortcut"}
-                    onClick={() => {
-                      setAdminActiveSection("atividade");
-                      setAdminOpenMenu(null);
-                      carregarAtividadeAdmin();
-                    }}
-                  >
-                    <Activity size={22} />
-                    <span><strong>Visitas e consultas</strong><small>Dia, semana, usuários e buscas</small></span>
-                  </button>
+              <div className="adminWorkflowGridV78">
+                <article className="adminWorkflowCardV78 acompanhamento">
+                  <div className="adminWorkflowHeadV78">
+                    <span className="adminWorkflowIconV78"><BarChart3 size={20} /></span>
+                    <div>
+                      <strong>Acompanhamento</strong>
+                      <small>Resumo diário, consultas e comportamento de uso.</small>
+                    </div>
                   </div>
-                )}
-              </div>
-
-              <div className={`adminMenuGroup ${adminOpenMenu === "operacao" ? "open" : ""}`}>
-                <button
-                  type="button"
-                  className="adminMenuGroupToggle"
-                  aria-expanded={adminOpenMenu === "operacao"}
-                  onClick={() => setAdminOpenMenu(adminOpenMenu === "operacao" ? null : "operacao")}
-                >
-                  <span className="adminMenuGroupIcon"><Settings2 size={21} /></span>
-                  <span>
-                    <strong>Operação</strong>
-                    <small>Ocorrências, usuários e suporte</small>
-                  </span>
-                  <ChevronDown className="adminMenuChevron" size={21} />
-                </button>
-
-                {adminOpenMenu === "operacao" && (
-                  <div className="adminCategoryMenu adminCascadeMenu">
-                  <button
-                    type="button"
-                    className={adminActiveSection === "ocorrencias" ? "active recordsShortcut" : "recordsShortcut"}
-                    onClick={() => {
-                      setAdminActiveSection("ocorrencias");
-                      setAdminOpenMenu(null);
-                    }}
-                  >
-                    <ClipboardCheck size={22} />
-                    <span><strong>Ocorrências</strong><small>Aprovar, editar e revisar</small></span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={adminActiveSection === "usuarios" ? "active usersShortcut" : "usersShortcut"}
-                    onClick={() => {
-                      setAdminActiveSection("usuarios");
-                      setAdminOpenMenu(null);
-                    }}
-                  >
-                    <Users size={22} />
-                    <span><strong>Usuários</strong><small>Contas, créditos e permissões</small></span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={adminActiveSection === "suporte" ? "active supportShortcut" : "supportShortcut"}
-                    onClick={() => {
-                      setAdminActiveSection("suporte");
-                      setAdminOpenMenu(null);
-                    }}
-                  >
-                    <Headphones size={22} />
-                    <span><strong>Suporte</strong><small>Mensagens e solicitações</small></span>
-                  </button>
+                  <div className="adminWorkflowActionsV78">
+                    <button type="button" className={adminActiveSection === "resumo" ? "active" : ""} onClick={() => setAdminActiveSection("resumo")}>
+                      <LayoutDashboard size={17} /> Dashboard principal
+                    </button>
+                    <button
+                      type="button"
+                      className={adminActiveSection === "atividade" ? "active" : ""}
+                      onClick={() => {
+                        setAdminActiveSection("atividade");
+                        carregarAtividadeAdmin();
+                      }}
+                    >
+                      <Activity size={17} /> Visitas e consultas
+                    </button>
                   </div>
-                )}
-              </div>
+                </article>
 
-              <div className={`adminMenuGroup ${adminOpenMenu === "controle" ? "open" : ""}`}>
-                <button
-                  type="button"
-                  className="adminMenuGroupToggle"
-                  aria-expanded={adminOpenMenu === "controle"}
-                  onClick={() => setAdminOpenMenu(adminOpenMenu === "controle" ? null : "controle")}
-                >
-                  <span className="adminMenuGroupIcon"><ShieldCheck size={21} /></span>
-                  <span>
-                    <strong>Financeiro e controle</strong>
-                    <small>Pagamentos, planos, relatórios e auditoria</small>
-                  </span>
-                  <ChevronDown className="adminMenuChevron" size={21} />
-                </button>
-
-                {adminOpenMenu === "controle" && (
-                  <div className="adminCategoryMenu adminCascadeMenu">
-                  <button
-                    type="button"
-                    className={adminActiveSection === "financeiro" ? "active financeShortcut" : "financeShortcut"}
-                    onClick={() => {
-                      setAdminActiveSection("financeiro");
-                      setAdminOpenMenu(null);
-                    }}
-                  >
-                    <BadgeDollarSign size={22} />
-                    <span><strong>Financeiro</strong><small>Receita, PIX e pagamentos</small></span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={adminActiveSection === "planos" ? "active plansShortcut" : "plansShortcut"}
-                    onClick={() => {
-                      setAdminActiveSection("planos");
-                      setAdminOpenMenu(null);
-                    }}
-                  >
-                    <WalletCards size={22} />
-                    <span><strong>Planos</strong><small>Preços, créditos e ativação</small></span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={adminActiveSection === "relatorios" ? "active reportsShortcut" : "reportsShortcut"}
-                    onClick={() => {
-                      setAdminActiveSection("relatorios");
-                      setAdminOpenMenu(null);
-                    }}
-                  >
-                    <FileBarChart size={22} />
-                    <span><strong>Relatórios</strong><small>Exportações para conferência</small></span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={adminActiveSection === "auditoria" ? "active auditShortcut" : "auditShortcut"}
-                    onClick={() => {
-                      setAdminActiveSection("auditoria");
-                      setAdminOpenMenu(null);
-                    }}
-                  >
-                    <ListChecks size={22} />
-                    <span><strong>Auditoria</strong><small>Logs e ações administrativas</small></span>
-                  </button>
+                <article className="adminWorkflowCardV78 operacao">
+                  <div className="adminWorkflowHeadV78">
+                    <span className="adminWorkflowIconV78"><Settings2 size={20} /></span>
+                    <div>
+                      <strong>Operação</strong>
+                      <small>Controle do dia a dia, equipe, suporte e moderação.</small>
+                    </div>
                   </div>
-                )}
+                  <div className="adminWorkflowActionsV78">
+                    <button type="button" className={adminActiveSection === "ocorrencias" ? "active" : ""} onClick={() => setAdminActiveSection("ocorrencias")}>
+                      <ClipboardCheck size={17} /> Analisar ocorrências
+                    </button>
+                    <button type="button" className={adminActiveSection === "usuarios" ? "active" : ""} onClick={() => setAdminActiveSection("usuarios")}>
+                      <Users size={17} /> Gerenciar usuários
+                    </button>
+                    <button type="button" className={adminActiveSection === "suporte" ? "active" : ""} onClick={() => setAdminActiveSection("suporte")}>
+                      <Headphones size={17} /> Suporte
+                    </button>
+                  </div>
+                </article>
+
+                <article className="adminWorkflowCardV78 controle">
+                  <div className="adminWorkflowHeadV78">
+                    <span className="adminWorkflowIconV78"><ShieldCheck size={20} /></span>
+                    <div>
+                      <strong>Financeiro e controle</strong>
+                      <small>Pagamentos, planos, relatórios e auditoria em uma área só.</small>
+                    </div>
+                  </div>
+                  <div className="adminWorkflowActionsV78">
+                    <button type="button" className={adminActiveSection === "financeiro" ? "active" : ""} onClick={() => setAdminActiveSection("financeiro")}>
+                      <BadgeDollarSign size={17} /> Financeiro
+                    </button>
+                    <button type="button" className={adminActiveSection === "planos" ? "active" : ""} onClick={() => setAdminActiveSection("planos")}>
+                      <WalletCards size={17} /> Planos e créditos
+                    </button>
+                    <button type="button" className={adminActiveSection === "relatorios" ? "active" : ""} onClick={() => setAdminActiveSection("relatorios")}>
+                      <FileBarChart size={17} /> Relatórios
+                    </button>
+                    <button type="button" className={adminActiveSection === "auditoria" ? "active" : ""} onClick={() => setAdminActiveSection("auditoria")}>
+                      <ListChecks size={17} /> Auditoria
+                    </button>
+                  </div>
+                </article>
               </div>
             </section>
           )}
@@ -6458,7 +6352,7 @@ function App() {
                 <div className="manualIdentifierV75">{pendingSearch.type==="cpf"?formatCpfInput(pendingSearch.value):pendingSearch.value}</div>
                 <div className="consultTypeGrid">
                   <button type="button" disabled={loading || pendingSearch.type!=="cpf"} className="consultTypeCard" onClick={()=>{const item=pendingSearch;setPendingSearch(null);void consultarLocatario(null,{mode:"internal",cpf:item.value});}}>
-                    <strong>Consulta simples</strong><span>1 crédito</span><small>{pendingSearch.type==="cpf"?"Somente a base interna de locadoras.":"Disponível apenas para CPF."}</small>
+                    <strong>Consulta simples</strong><span>1 crédito ou grátis com benefício ativo</span><small>{pendingSearch.type==="cpf"?"Somente a base interna de locadoras.":"Disponível apenas para CPF."}</small>
                   </button>
                   <button type="button" disabled={loading} className="consultTypeCard featuredExternalCompleteV36" onClick={()=>{const item=pendingSearch;setPendingSearch(null);void consultarLocatario(null,item.type==="cpf"?{mode:"external_advanced",cpf:item.value}:{mode:"external_advanced",type:item.type,value:item.value});}}>
                     <strong>Consulta externa completa</strong><span>3 créditos</span><small>Fonte externa e verificação interna conforme disponibilidade e autorização.</small>

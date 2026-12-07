@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-export const titles = Object.freeze({signup:'Novo Cadastro',internal:'Consulta Interna Realizada',external:'Consulta Externa Realizada',purchase:'Compra de Crédito Realizada',test:'Notificação de teste'});
+export const titles = Object.freeze({signup:'🚹 Novo usuário cadastrado',internal:'🔎 Consulta Realizada',external:'🔎 Consulta Realizada',purchase:'✅ Compra realizada',record:'❌ Ocorrência Registrada',test:'Notificação de teste'});
 const hosts = new Set(['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','notify.windows.com']);
 export function validEndpoint(value) {
   if (typeof value !== 'string' || value.length>2048) return false;
