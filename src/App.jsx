@@ -2146,79 +2146,46 @@ function App() {
 
   async function consultarLocatarioInterno(directCpf = null) {
     if (loading) return;
-
     const searchClean = String(directCpf || searchText).trim();
-
-    if (!searchClean) {
-      setSearchMessage("Digite um nome ou CPF para consultar.");
+    if (!/^[0-9. -]+$/.test(searchClean) || !isValidCpf(searchClean)) {
+      setSearchMessage("Informe um CPF completo e válido.");
       return;
     }
-
-    if (looksLikeCpfSearch(searchClean) && !isValidCpf(searchClean)) {
-      setSearchMessage("Para consultar por CPF, informe um CPF completo e válido.");
-      return;
-    }
-
     setLoading(true);
     setSearchMessage("");
     setSearchResults([]);
     setCombinedConsultationStatus(null);
-
     try {
-      const { data: limitData, error: limitError } = await supabase.rpc("can_start_consultation", {
-        p_search: searchClean,
-      });
-
-      if (limitError) {
-        console.log("Validação anti-abuso indisponível:", limitError);
-        if (directCpf) { setSearchMessage("Verificação de segurança indisponível. Tente novamente."); setLoading(false); return; }
-      } else if (limitData && limitData.success === false) {
-        setSearchMessage(limitData.message || "Consulta bloqueada temporariamente por segurança.");
-        setLoading(false);
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) {
+        setSearchMessage("Sessão expirada. Faça login novamente.");
         return;
       }
-    } catch (error) {
-      console.log("Erro ao validar limite de consulta:", error);
-      if (directCpf) { setSearchMessage("Verificação de segurança indisponível. Tente novamente."); setLoading(false); return; }
-    }
-
-    const { data, error } = await supabase.rpc("secure_consult_renter", {
-      p_search: searchClean,
-    });
-
-    if (error) {
-      console.log(error);
-      setSearchMessage(error.message || "Erro ao realizar consulta.");
-      setLoading(false);
-      return;
-    }
-
-    if (!data?.success) {
-      setSearchMessage(data?.message || "Não foi possível realizar a consulta.");
-      setSearchResults([]);
+      const response = await fetch("/api/consultations/internal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ cpf: onlyDigits(searchClean) }),
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        setSearchMessage(data?.message || "Consulta interna indisponível. Confira seu saldo e histórico antes de tentar novamente.");
+        await loadProfile(session.user.id);
+        return;
+      }
+      const results = (data.results || []).map((item) => ({ ...item, result_origin: "internal" }));
+      setSearchResults(results);
+      const bonusMessage = data.used_monthly_simple_bonus
+        ? " Consulta simples gratuita aplicada sem descontar créditos." : "";
+      setSearchMessage((results.length === 0 ? INTERNAL_NO_RECORDS_MESSAGE :
+        `Consulta interna realizada. ${results.length} registro(s) encontrado(s).`) + bonusMessage);
       await loadProfile(session.user.id);
+    } catch {
+      setSearchMessage("Não foi possível confirmar a consulta. Confira seu saldo e histórico antes de tentar novamente.");
+    } finally {
       setLoading(false);
-      return;
     }
-
-    const results = (data.results || []).map((item) => ({ ...item, result_origin: "internal" }));
-
-    setSearchResults(results);
-
-    const bonusMessage = data?.used_monthly_simple_bonus || data?.monthly_simple_bonus_active
-      ? " Consulta simples gratuita aplicada sem descontar créditos."
-      : "";
-
-    if (results.length === 0) {
-      setSearchMessage(`${INTERNAL_NO_RECORDS_MESSAGE}${bonusMessage}`.trim());
-    } else {
-      setSearchMessage(
-        `Consulta interna realizada. ${results.length} registro(s) encontrado(s).${bonusMessage}`
-      );
-    }
-
-    await loadProfile(session.user.id);
-    setLoading(false);
   }
 
   async function consultarLocatarioExterno(directSearch = null) {
