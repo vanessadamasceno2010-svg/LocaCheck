@@ -638,6 +638,7 @@ function buildExternalReportHtml(item) {
     title: item.is_demo ? "Consulta demonstrativa LocaCheck" : "Relatório de Consulta LocaCheck",
     subtitle: title,
     cpf,
+    queryDate: item.created_at,
     nome: item.name || item.nome || "Não informado",
     sections: [
       item.is_demo ? reportSection("Aviso importante", `<p class="empty"><strong>DEMONSTRAÇÃO:</strong> todos os nomes, documentos, contatos, endereços e processos deste arquivo são fictícios. Nenhuma fonte externa foi consultada e nenhum crédito foi consumido.</p>`) : "",
@@ -647,6 +648,8 @@ function buildExternalReportHtml(item) {
       reportSection("Pessoas relacionadas", pessoas),
       reportSection("Resumo de processos", processosResumo),
       reportSection("Processos judiciais resumidos", processos, "Resumo simplificado, sem linguagem técnica."),
+      reportSection("Informações complementares retornadas", (Array.isArray(item.extra_fields) ? item.extra_fields : []).slice(0,120).map(field => reportLine(field.label,field.value)).join("")),
+
     ].join(""),
   });
 }
@@ -672,8 +675,8 @@ function buildInternalReportHtml(item) {
   });
 }
 
-function buildReportShell({ title, subtitle, cpf, nome, sections }) {
-  const generatedAt = new Date().toLocaleString("pt-BR");
+function buildReportShell({ title, subtitle, cpf, nome, sections, queryDate }) {
+  const generatedAt = queryDate ? new Date(queryDate).toLocaleString("pt-BR") : new Date().toLocaleString("pt-BR");
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -1189,6 +1192,15 @@ function App() {
   const [showExternalConsultationHistory, setShowExternalConsultationHistory] = useState(false);
   const [externalConsultationHistory, setExternalConsultationHistory] = useState([]);
   const [externalConsultationHistoryMessage, setExternalConsultationHistoryMessage] = useState("");
+  const [historyReport, setHistoryReport] = useState(null);
+  const [historyDetailLoading, setHistoryDetailLoading] = useState(false);
+  useEffect(() => {
+    setHistoryReport(null);
+    setExternalConsultationHistory([]);
+    setExternalConsultationHistoryMessage("");
+    setShowExternalConsultationHistory(false);
+  }, [session?.user?.id]);
+
 
   const [editingRecord, setEditingRecord] = useState(null);
   const [editRecordNome, setEditRecordNome] = useState("");
@@ -1444,6 +1456,17 @@ function App() {
   useEffect(() => {
     carregarDadosPublicosLanding();
   }, []);
+
+  useEffect(() => {
+    if (!session?.user?.id || !profile || profile.role === "admin") return;
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("consultas") !== "1") return;
+    u.searchParams.delete("consultas");
+    window.history.replaceState(window.history.state, "", u.toString());
+    setShowExternalConsultationHistory(true);
+    carregarMinhasConsultasExternas();
+  }, [session?.user?.id, profile?.id, profile?.role]);
+
 
 
   function showToast(type, title, messageText) {
@@ -2443,27 +2466,47 @@ function App() {
     setAdminExternalLogsMessage("");
   }
 
+  async function historyRequest(body) {
+    const owner = session?.user?.id;
+    if (!owner || !session?.access_token) throw new Error("Acesso não confirmado.");
+    const response = await fetch("/api/consultations/my-external-history", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", Authorization: "Bearer " + session.access_token},
+      cache: "no-store",
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    const current = await supabase.auth.getSession();
+    if (current.data?.session?.user?.id !== owner || !response.ok || result.ok !== true) throw new Error("Acesso não confirmado.");
+    return result;
+  }
+
   async function carregarMinhasConsultasExternas() {
     if (!session?.user?.id) return;
-
-    setExternalConsultationHistoryMessage("Carregando consultas externas...");
-
-    const { data, error } = await supabase
-      .from("external_consultation_logs")
-      .select("*")
-      .eq("user_id", session.user.id)
-      .order("created_at", { ascending: false })
-      .limit(50);
-
-    if (error) {
-      console.log("Erro ao carregar minhas consultas externas:", error);
-      setExternalConsultationHistory([]);
-      setExternalConsultationHistoryMessage("Não foi possível carregar suas consultas externas.");
-      return;
+    setHistoryReport(null);
+    setExternalConsultationHistory([]);
+    setExternalConsultationHistoryMessage("Carregando consultas completas...");
+    try {
+      const result = await historyRequest({action:"list"});
+      setExternalConsultationHistory(result.items || []);
+      setExternalConsultationHistoryMessage(result.items?.length ? "" : "Nenhuma consulta externa encontrada.");
+    } catch {
+      setExternalConsultationHistoryMessage("Não foi possível carregar suas consultas. Entre novamente ou tente atualizar.");
     }
+  }
 
-    setExternalConsultationHistory(data || []);
-    setExternalConsultationHistoryMessage((data || []).length === 0 ? "Nenhuma consulta externa encontrada." : "");
+  async function abrirRelatorioHistorico(item) {
+    if (historyDetailLoading || item.status !== "success") return;
+    setHistoryDetailLoading(true);
+    setHistoryReport(null);
+    setExternalConsultationHistoryMessage("");
+    try {
+      const result=await historyRequest({action:"detail",id:item.id});
+      const detail=result.item;
+      setHistoryReport({html:buildExternalReportHtml({...detail.result_summary,cpf4:detail.cpf4,consultation_type:detail.consultation_type,credits_charged:detail.credits_charged,created_at:detail.created_at}),owner:session.user.id});
+    } catch {
+      setExternalConsultationHistoryMessage("Relatório indisponível para esta conta.");
+    } finally { setHistoryDetailLoading(false); }
   }
 
   async function copiarResumoConsultaExterna(item) {
@@ -3992,6 +4035,9 @@ function App() {
             </button>
           </section>
 
+          {profile.role !== "admin" && <button className="btn outline full" type="button" style={{marginBottom:12}} onClick={() => {setShowExternalConsultationHistory(true);carregarMinhasConsultasExternas();}}>
+            <FileText size={20} /> Minhas consultas completas
+          </button>}
           <section className="dashboardActions dashboardActionsV33">
             <button
               className="btn primary large actionConsult actionConsultFeaturedV33"
@@ -5650,40 +5696,26 @@ function App() {
 {showExternalConsultationHistory && (
   <div className="modalOverlay">
     <div className="recordModal externalHistoryModal">
-      <button
-        className="closeModal"
-        onClick={() => setShowExternalConsultationHistory(false)}
-      >
-        ×
-      </button>
-
-      <h2>Consultas Externas</h2>
-      <p>Acompanhe suas consultas realizadas em fonte externa e os créditos descontados.</p>
-
+      <button className="closeModal" onClick={() => {setHistoryReport(null);setShowExternalConsultationHistory(false);}}>×</button>
+      <h2>Minhas consultas completas</h2>
+      <p>Resultados do site e do Agente de Consulta, disponíveis somente na conta que realizou a pesquisa.</p>
       <div className="modalActionsRow">
-        <button className="btn secondary" type="button" onClick={carregarMinhasConsultasExternas}>
-          Atualizar
-        </button>
+        <button className="btn secondary" type="button" onClick={carregarMinhasConsultasExternas}>Atualizar</button>
+        {historyReport && <button className="btn secondary" type="button" onClick={() => setHistoryReport(null)}>Voltar à lista</button>}
       </div>
-
-      {externalConsultationHistoryMessage && (
-        <div className="authMessage">{externalConsultationHistoryMessage}</div>
-      )}
-
-      {externalConsultationHistory.length > 0 && (
+      {externalConsultationHistoryMessage && <div className="authMessage">{externalConsultationHistoryMessage}</div>}
+      {historyReport && historyReport.owner===session?.user?.id ? (
+        <iframe title="Relatório completo da consulta" sandbox="" srcDoc={historyReport.html} style={{width:"100%",height:"65vh",border:0,borderRadius:12,background:"#fff"}}/>
+      ) : (
         <div className="resultsBox">
-          {externalConsultationHistory.map((item) => (
+          {externalConsultationHistory.map(item => (
             <div className="resultCard externalHistoryCard" key={item.id}>
-              <div className="adminRecordTop">
-                <h3>{externalConsultationLabel(item.consultation_type)}</h3>
-                <span className="statusBadge aprovado">
-                  Concluída
-                </span>
+              <div className="adminRecordTop"><h3>{externalConsultationLabel(item.consultation_type)}</h3>
+                <span className={"statusBadge "+(item.status==="success"?"aprovado":"pendente")}>{item.status==="success"?"Concluída":"Não concluída"}</span>
               </div>
               <p><strong>CPF final:</strong> {item.cpf4 || "----"}</p>
-              <p><strong>Créditos descontados:</strong> {item.credits_charged || 0}</p>
-              <p><strong>Dados consultados:</strong> {externalDatasetsText(item.datasets)}</p>
               <p><strong>Data:</strong> {formatDate(item.created_at)}</p>
+              {item.status==="success" && <button className="btn primary full" type="button" disabled={historyDetailLoading} onClick={() => abrirRelatorioHistorico(item)}>{historyDetailLoading?"Carregando...":"Ver relatório completo"}</button>}
             </div>
           ))}
         </div>
