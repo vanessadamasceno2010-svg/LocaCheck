@@ -37,6 +37,7 @@ import BuyCreditsModal from "./BuyCreditsModal";
 import SupportModal from "./SupportModal";
 import SmartScan from "./SmartScan";
 import ReportPreview from "./ReportPreview";
+import { createReportPdf, reportEntries } from "./services/reportPdf";
 import AdminPushPanel from "./AdminPushPanel";
 import { disableAdminPush } from "./services/adminPush";
 import { manualSearchIntent, confirmedNumeric, manualSearchCandidates } from "./services/manualSearch";
@@ -1194,8 +1195,10 @@ function App() {
   const [externalConsultationHistoryMessage, setExternalConsultationHistoryMessage] = useState("");
   const [historyReport, setHistoryReport] = useState(null);
   const [historyDetailLoading, setHistoryDetailLoading] = useState(false);
+  const [historyExportMessage, setHistoryExportMessage] = useState("");
   useEffect(() => {
     setHistoryReport(null);
+    setHistoryExportMessage("");
     setExternalConsultationHistory([]);
     setExternalConsultationHistoryMessage("");
     setShowExternalConsultationHistory(false);
@@ -2484,6 +2487,7 @@ function App() {
   async function carregarMinhasConsultasExternas() {
     if (!session?.user?.id) return;
     setHistoryReport(null);
+    setHistoryExportMessage("");
     setExternalConsultationHistory([]);
     setExternalConsultationHistoryMessage("Carregando consultas completas...");
     try {
@@ -2503,10 +2507,65 @@ function App() {
     try {
       const result=await historyRequest({action:"detail",id:item.id});
       const detail=result.item;
+      setHistoryExportMessage("");
       setHistoryReport({html:buildExternalReportHtml({...detail.result_summary,cpf4:detail.cpf4,consultation_type:detail.consultation_type,credits_charged:detail.credits_charged,created_at:detail.created_at}),owner:session.user.id});
     } catch {
       setExternalConsultationHistoryMessage("Relatório indisponível para esta conta.");
     } finally { setHistoryDetailLoading(false); }
+  }
+
+  function historyDownload(file) {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function exportarHistoricoCompleto() {
+    const report = historyReport;
+    if (!report || report.owner !== session?.user?.id) return;
+    try {
+      const current = await supabase.auth.getSession();
+      if (current.data?.session?.user?.id !== report.owner) throw new Error("Sessão expirada");
+      const file = new File([createReportPdf(reportEntries(report.html))], "locacheck-relatorio-completo.pdf", {type:"application/pdf"});
+      historyDownload(file);
+      setHistoryExportMessage("PDF completo gerado. Guarde o documento com segurança.");
+    } catch {
+      setHistoryExportMessage("Não foi possível exportar o relatório. Confira sua sessão e tente novamente.");
+    }
+  }
+
+  async function compartilharResumoHistorico() {
+    const report = historyReport;
+    if (!report || report.owner !== session?.user?.id) return;
+    try {
+      const current = await supabase.auth.getSession();
+      if (current.data?.session?.user?.id !== report.owner) throw new Error("Sessão expirada");
+      // Only a neutral shareable receipt, never document identifiers, result
+      // values, addresses, contacts, processes, user IDs or third-party names.
+      const entries = [
+        {heading:true,text:"Consulta completa concluída"},
+        {text:"Fonte consultada: BigDataCorp"},
+        {heading:true,text:"Relatório disponível"},
+        {text:"O relatório organiza as categorias retornadas pela fonte: identificação, situação cadastral, contatos, endereços, vínculos, processos e informações complementares."},
+        {text:"Acesse sua conta LocaCheck para consultar os dados autorizados."},
+        {text:"https://loca-check.vercel.app/?consultas=1"},
+      ];
+      const file = new File([createReportPdf(entries)], "locacheck-resumo-compartilhavel.pdf", {type:"application/pdf"});
+      if (navigator.canShare?.({files:[file]}) && navigator.share) {
+        await navigator.share({files:[file],title:"Resumo LocaCheck"});
+        setHistoryExportMessage("Resumo compartilhado pelo dispositivo.");
+      } else {
+        historyDownload(file);
+        setHistoryExportMessage("Resumo PDF gerado. Você pode anexá-lo manualmente.");
+      }
+    } catch(error) {
+      if (error?.name !== "AbortError") setHistoryExportMessage("Não foi possível compartilhar. Tente novamente.");
+    }
   }
 
   async function copiarResumoConsultaExterna(item) {
@@ -5705,7 +5764,15 @@ function App() {
       </div>
       {externalConsultationHistoryMessage && <div className="authMessage">{externalConsultationHistoryMessage}</div>}
       {historyReport && historyReport.owner===session?.user?.id ? (
-        <iframe title="Relatório completo da consulta" sandbox="" srcDoc={historyReport.html} style={{width:"100%",height:"65vh",border:0,borderRadius:12,background:"#fff"}}/>
+        <div>
+          <iframe title="Relatório completo da consulta" sandbox="" srcDoc={historyReport.html} style={{width:"100%",height:"61vh",border:0,borderRadius:12,background:"#fff"}}/>
+          <div className="modalActionsRow" style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:12}}>
+            <button className="btn primary" type="button" onClick={exportarHistoricoCompleto}><FileText size={18}/> Exportar PDF completo</button>
+            <button className="btn secondary" type="button" onClick={compartilharResumoHistorico}><MessageCircle size={18}/> Compartilhar resumo PDF</button>
+          </div>
+          {historyExportMessage && <p role="status">{historyExportMessage}</p>}
+          <p style={{fontSize:12}}>O PDF completo contém dados pessoais e destina-se à conta que fez a consulta. O resumo compartilhável não inclui esses dados.</p>
+        </div>
       ) : (
         <div className="resultsBox">
           {externalConsultationHistory.map(item => (
