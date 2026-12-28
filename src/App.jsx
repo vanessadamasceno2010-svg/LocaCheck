@@ -38,6 +38,7 @@ import SupportModal from "./SupportModal";
 import SmartScan from "./SmartScan";
 import ReportPreview from "./ReportPreview";
 import { createReportPdf, reportEntries } from "./services/reportPdf";
+import { usefulConsultationDetails } from "./services/consultationDetails.js";
 import AdminPushPanel from "./AdminPushPanel";
 import { disableAdminPush } from "./services/adminPush";
 import { manualSearchIntent, confirmedNumeric, manualSearchCandidates } from "./services/manualSearch";
@@ -605,7 +606,6 @@ function buildExternalReportHtml(item) {
     reportLine("Profissão", item.occupation),
     reportLine("Nome da mãe", item.mother_name),
     reportLine("Nome do pai", item.father_name),
-    reportLine("Signo", item.zodiac_sign),
   ].join("");
 
   const contatos = [
@@ -649,7 +649,7 @@ function buildExternalReportHtml(item) {
       reportSection("Pessoas relacionadas", pessoas),
       reportSection("Resumo de processos", processosResumo),
       reportSection("Processos judiciais resumidos", processos, "Resumo simplificado, sem linguagem técnica."),
-      reportSection("Informações complementares retornadas", (Array.isArray(item.extra_fields) ? item.extra_fields : []).slice(0,120).map(field => reportLine(field.label,field.value)).join("")),
+      usefulConsultationDetails(item).length ? reportSection("Informações cadastrais complementares", usefulConsultationDetails(item).map(field => reportLine(field.label,field.value)).join("")) : "",
 
     ].join(""),
   });

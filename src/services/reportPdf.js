@@ -4,14 +4,26 @@ function latin(text) {
   return Array.from(String(text).normalize('NFC')).map(c=>special[c] ?? (c.charCodeAt(0)>=32 && c.charCodeAt(0)<=255 ? c.charCodeAt(0) : 63));
 }
 function pdfString(text) { return '<'+latin(text).map(n=>n.toString(16).padStart(2,'0')).join('')+'>'; }
-function wrap(text, max) {
-  const words=String(text).trim().split(/\s+/); const lines=[]; let line='';
-  for (const word of words) {
-    if (line && line.length+word.length+1>max) {lines.push(line);line='';}
-    if (word.length>max) {for(let i=0;i<word.length;i+=max) {const chunk=word.slice(i,i+max);if(chunk.length===max) lines.push(chunk);else line=chunk;}}
-    else line+=(line?' ':'')+word;
+function wrap(text, size) {
+  // Conservative Helvetica widths, including Portuguese accented characters.
+  const width=c=>{
+    const base=c.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    if(c===' ')return .32*size;
+    if(/[MWmw@%]/.test(base))return 1.02*size;
+    if(/[A-Z]/.test(base))return .83*size;
+    if(/[ilIjtfr.,:;!|]/.test(base))return .46*size;
+    if(/[a-z0-9]/.test(base))return .64*size;
+    return .9*size;
+  };
+  const measure=s=>Array.from(s).reduce((total,c)=>total+width(c),0);
+  const lines=[];let line='';const max=500;
+  for(const word of String(text).trim().split(/\s+/)){
+    if(line&&measure(line+' '+word)>max){lines.push(line);line='';}
+    if(measure(word)>max){
+      for(const c of Array.from(word)){if(line&&measure(line+c)>max){lines.push(line);line='';}line+=c;}
+    }else line+=(line?' ':'')+word;
   }
-  if(line) lines.push(line);return lines;
+  if(line)lines.push(line);return lines;
 }
 export function createReportPdf(entries) {
   const pages=[]; let commands=[], y=746;
@@ -19,13 +31,14 @@ export function createReportPdf(entries) {
   function finish() {const page=pages.length+1;commands.push('BT /F1 9 Tf 0.35 0.42 0.52 rg 42 30 Td '+pdfString('LocaCheck | Página '+page)+' Tj ET');pages.push(commands.join('\n')+'\n');}
   newPage();
   for(const entry of entries) {
-    const heading=entry.heading===true;const size=heading?13:10;const step=heading?20:15;
+    const heading=entry.heading===true;const size=heading?13:10;const step=heading?18:13;
     // Conservative width bound for Helvetica; wrap long tokens too.
-    const lines=wrap(entry.text,heading?40:50);
-    if(heading && y<85+lines.length*step){finish();newPage();}
-    if(heading)y-=7;
+    const lines=wrap(entry.text,size);
+    if(heading && y<90+lines.length*step){finish();newPage();}
+    if(!heading && lines.length*step<690 && y<55+lines.length*step){finish();newPage();}
+    if(heading)y-=5;
     for(const line of lines) {if(y<55){finish();newPage();} commands.push(`BT /${heading?'F2':'F1'} ${size} Tf ${heading?'0.06 0.16 0.34':'0.10 0.15 0.23'} rg 42 ${y} Td ${pdfString(line)} Tj ET`);y-=step;}
-    y-=3;
+    y-=2;
   }
   finish();
   const objects=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
