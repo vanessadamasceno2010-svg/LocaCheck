@@ -636,10 +636,10 @@ const group=x=>typeof x==='string'&&/^\d{1,30}(-\d{1,30})?@g\.us$/.test(x);
 const aliasFor=(a,b)=>{if(!phone(a)||!phone(b))return false;const hi=a.length>b.length?a:b,lo=a.length>b.length?b:a;return hi.length===13&&lo.length===12&&hi[4]==='9'&&hi.slice(0,4)+hi.slice(5)===lo;};
 function payloadParts(b){
  if(exact(b,['action'])&&b.action==='check')return ['check'];
- if(!exact(b,['action','phone','group','cpf','request_id','verified_alias'])||b.action!=='execute'||
+ if(!exact(b,['action','phone','group','cpf','request_id','verified_alias'])||!['execute','execute_pdf'].includes(b.action)||
    !phone(b.phone)||!group(b.group)||typeof b.cpf!=='string'||!/^\d{11}$/.test(b.cpf)||!isValidCpf(b.cpf)||!hex64(b.request_id)||
    !(b.verified_alias===null||aliasFor(b.phone,b.verified_alias)))return null;
- return ['execute',b.phone,b.group,b.cpf,b.request_id,b.verified_alias];
+ return [b.action,b.phone,b.group,b.cpf,b.request_id,b.verified_alias];
 }
 export function signature(key,time,parts){
  const derived=crypto.createHmac('sha256',key).update(PURPOSE).digest();
@@ -731,6 +731,21 @@ export function createHandler({admin,request=fetch,env=process.env,clock=Date.no
    // Cache is best-effort only after atomic debit+history; no retry of a consultation.
    if(!cacheHit){
     try{const days=Math.min(7,Math.max(1,Number(env.BIGDATA_CACHE_DAYS)||7));await admin.from('external_consultation_cache').upsert({cpf_hash:subjectHash,cpf4:body.cpf.slice(-4),search_type:'cpf',search_value:body.cpf,search_hash:subjectHash,consultation_type:cfg.type,datasets:cfg.datasets,result_summary:summary,raw_response:raw,expires_at:new Date(clock()+days*86400000).toISOString(),updated_at:new Date(clock()).toISOString()},{onConflict:'cpf_hash,consultation_type'});}catch{}
+   }
+   // Only a new signed PDF request may receive a document after committed history/debit.
+   // Never return raw response, never accept an alternate destination, never repeat a debit.
+   if(body.action==='execute_pdf'){
+    try{
+     const uid=await invoke('lc_wa_match_user',{p_sender_phone:body.phone,p_verified_alias:body.verified_alias});
+     const access=await invoke('lc_wa_access_auto',{p_sender_phone:body.phone,p_group:body.group,p_verified_alias:body.verified_alias});
+     const profile=await admin.from('profiles').select('id,is_blocked,account_status').eq('id',claim.user_id).maybeSingle();
+     if(uid===claim.user_id&&access?.group_allowed===true&&access?.recognized===true&&!profile.error&&profile.data?.id===uid&&profile.data.is_blocked!==true&&['ativo','active','approved','aprovado'].includes(String(profile.data.account_status||'').toLowerCase())){
+      const {createAgentPdf}=await import('../_utils/agent-pdf.js');
+      const pdf=createAgentPdf(summary,new Date(clock()));
+      return send(200,cleanResult('completed',{pdf_b64:pdf.toString('base64')}));
+     }
+    }catch{}
+    // The paid result was already saved: fallback to history, no retry.
    }
    return send(200,cleanResult('completed'));
   }catch{
