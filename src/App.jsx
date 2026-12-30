@@ -2615,7 +2615,17 @@ function App() {
       return;
     }
 
-    setAdminRecords(data || []);
+    const rows = data || [];
+    const guestIds = rows.filter(item => !item.created_by).map(item => item.id);
+    const sources = new Map();
+    let guestSourceError = false;
+    for (let i = 0; i < guestIds.length; i += 500) {
+      const { data: metadata, error: metadataError } = await supabase.rpc("lc_wa_guest_sources", { p_record_ids: guestIds.slice(i, i + 500) });
+      if (metadataError) { guestSourceError = true; break; }
+      for (const item of metadata || []) sources.set(item.record_id, item.sender_phone);
+    }
+    setAdminRecords(rows.map(item => ({ ...item, guestSenderPhone: sources.get(item.id) || null, guestSourceError: !item.created_by && guestSourceError })));
+    if (guestSourceError) setAdminMessage("Não foi possível verificar a origem dos registros sem conta. Confira a instalação 13B.18 antes de aprovar.");
   }
 
   async function atualizarStatusOcorrencia(id, status) {
@@ -5591,6 +5601,8 @@ function App() {
                       </span>
                     </div>
 
+                    {item.guestSenderPhone && <p><strong>Enviado via Agente sem conta vinculada:</strong> +{item.guestSenderPhone} (origem WhatsApp; verifique a identidade e os fatos antes de aprovar).</p>}
+                    {item.guestSourceError && <p>Origem não confirmada. Não aprove até verificar.</p>}
                     <p>
                       <strong>CPF completo:</strong>{" "}
                       {item.cpf_full || "Não informado"}
@@ -5646,9 +5658,11 @@ function App() {
 
                       <button
                         className="btn primary"
-                        onClick={() =>
-                          atualizarStatusOcorrencia(item.id, "aprovado")
-                        }
+                        disabled={item.guestSourceError}
+                        onClick={() => {
+                          if (item.guestSenderPhone && !window.confirm("Você verificou a identidade do remetente e os fatos/comprovantes desta ocorrência?")) return;
+                          atualizarStatusOcorrencia(item.id, "aprovado");
+                        }}
                       >
                         Aprovar
                       </button>
